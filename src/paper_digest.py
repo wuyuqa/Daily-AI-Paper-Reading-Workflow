@@ -1,0 +1,798 @@
+"""Unified lightweight CLI for the daily paper digest pipeline.
+
+Subcommands:
+  fetch     Fetch candidates from free academic APIs, deduplicate against seen history, rank into 3 buckets.
+  fulltext  Download PDFs / ar5iv HTML for selected paper IDs and extract readable full text.
+  record    Record delivered papers into state/seen_papers.json to prevent future duplicates.
+  config    Print resolved runtime config (including recipient from config.local.yaml if present).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import difflib
+import json
+import re
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+import yaml
+from pypdf import PdfReader
+
+from src.sources import (
+    USER_AGENT,
+    PaperCandidate,
+    fetch_arxiv,
+    fetch_crossref,
+    fetch_hf_daily_papers,
+    fetch_openalex,
+    fetch_usenix_security,
+    match_top_venue,
+    normalize_arxiv_id,
+    normalize_doi,
+    normalize_title,
+)
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_yaml(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    with path.open("r", encoding="utf-8") as fh:
+        return yaml.safe_load(fh) or {}
+
+
+def load_config(config_path: Path | None = None) -> dict[str, Any]:
+    base_path = config_path or (PROJECT_ROOT / "config.yaml")
+    cfg = load_yaml(base_path)
+    local_path = base_path.parent / "config.local.yaml"
+    local_cfg = load_yaml(local_path)
+    if local_cfg:
+        cfg["local"] = local_cfg
+    else:
+        cfg["local"] = {}
+    return cfg
+
+
+def load_seen_state(state_path: Path) -> dict[str, Any]:
+    if not state_path.exists():
+        return {"version": 1, "papers": []}
+    with state_path.open("r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def normalize_main_title(title: str) -> str:
+    """Normalize the part before ':' (or full title) to catch subtitle tweaks across versions."""
+    head = (title or "").split(":", 1)[0]
+    return normalize_title(head)
+
+
+def build_seen_index(
+    state: dict[str, Any],
+) -> tuple[set[str], set[str], set[str], set[str], set[str]]:
+    ids: set[str] = set()
+    dois: set[str] = set()
+    arxivs: set[str] = set()
+    titles: set[str] = set()
+    main_titles: set[str] = set()
+    for p in state.get("papers", []):
+        if p.get("id"):
+            ids.add(str(p["id"]).lower())
+        doi = normalize_doi(p.get("doi"))
+        if doi:
+            dois.add(doi)
+        aid = normalize_arxiv_id(p.get("arxiv_id") or p.get("id"))
+        if aid:
+            arxivs.add(aid)
+        nt = normalize_title(p.get("title", ""))
+        if nt:
+            titles.add(nt)
+        mt = normalize_main_title(p.get("title", ""))
+        if len(mt) >= 18:
+            main_titles.add(mt)
+    return ids, dois, arxivs, titles, main_titles
+
+
+def is_seen(
+    paper: PaperCandidate,
+    seen_index: tuple[set[str], set[str], set[str], set[str], set[str]],
+) -> bool:
+    ids, dois, arxivs, titles, main_titles = seen_index
+    if paper.id and paper.id.lower() in ids:
+        return True
+    if paper.doi and normalize_doi(paper.doi) in dois:
+        return True
+    if paper.arxiv_id and normalize_arxiv_id(paper.arxiv_id) in arxivs:
+        return True
+    nt = normalize_title(paper.title)
+    if nt:
+        if nt in titles:
+            return True
+        mt = normalize_main_title(paper.title)
+        if len(mt) >= 18 and mt in main_titles:
+            return True
+        # Catch shortened subtitles or minor arXiv vs camera-ready wording differences
+        for seen_t in titles:
+            shorter = min(len(nt), len(seen_t))
+            longer = max(len(nt), len(seen_t))
+            if shorter >= 36 and (nt.startswith(seen_t) or seen_t.startswith(nt)):
+                return True
+            if abs(len(nt) - len(seen_t)) <= max(16, int(longer * 0.25)):
+                if difflib.SequenceMatcher(None, nt, seen_t).ratio() >= 0.86:
+                    return True
+    return False
+
+
+def score_candidate(
+    paper: PaperCandidate,
+    scoring_cfg: dict[str, Any],
+    today: date | None = None,
+) -> float:
+    today = today or date.today()
+    haystack = f"{paper.title} {paper.abstract} {paper.venue}".lower()
+    score = 0.0
+
+    for term in scoring_cfg.get("high_priority_terms", []):
+        if term.lower() in haystack:
+            score += 4.0
+    for term in scoring_cfg.get("medium_priority_terms", []):
+        if term.lower() in haystack:
+            score += 1.5
+    for term in scoring_cfg.get("negative_terms", []):
+        if term.lower() in haystack:
+            score -= 6.0
+
+    if paper.is_top_venue:
+        score += 5.0
+    if paper.code_url:
+        score += 2.0
+    if paper.pdf_url:
+        score += 0.8
+    if paper.citations > 0:
+        score += min(paper.citations, 50) * 0.12
+    if paper.upvotes > 0:
+        score += min(paper.upvotes, 200) * 0.15
+
+    # Recency bonus
+    if paper.published_date:
+        try:
+            pub_dt = date.fromisoformat(paper.published_date[:10])
+            age_days = max((today - pub_dt).days, 0)
+            if age_days <= 30:
+                score += 3.0
+            elif age_days <= 90:
+                score += 2.0
+            elif age_days <= 365:
+                score += 1.0
+        except ValueError:
+            pass
+
+    return round(score, 2)
+
+
+def merge_and_dedupe(
+    candidates: list[PaperCandidate],
+    seen_index: tuple[set[str], set[str], set[str], set[str], set[str]],
+    scoring_cfg: dict[str, Any],
+    limit: int,
+    today: date | None = None,
+) -> list[PaperCandidate]:
+    by_key: dict[str, PaperCandidate] = {}
+
+    for cand in candidates:
+        if is_seen(cand, seen_index):
+            continue
+        key = normalize_title(cand.title) or cand.id.lower()
+        existing = by_key.get(key)
+        if existing is None:
+            by_key[key] = cand
+        else:
+            # Merge richer metadata when multiple sources return the same paper
+            if not existing.abstract and cand.abstract:
+                existing.abstract = cand.abstract
+            if not existing.pdf_url and cand.pdf_url:
+                existing.pdf_url = cand.pdf_url
+            if not existing.code_url and cand.code_url:
+                existing.code_url = cand.code_url
+            if not existing.doi and cand.doi:
+                existing.doi = cand.doi
+            if not existing.arxiv_id and cand.arxiv_id:
+                existing.arxiv_id = cand.arxiv_id
+            if not existing.affiliations and cand.affiliations:
+                existing.affiliations = cand.affiliations
+            if cand.is_top_venue and not existing.is_top_venue:
+                existing.is_top_venue = True
+                existing.venue = cand.venue
+            existing.citations = max(existing.citations, cand.citations)
+            existing.upvotes = max(existing.upvotes, cand.upvotes)
+            if cand.published_date and (
+                not existing.published_date or len(cand.published_date) > len(existing.published_date)
+            ):
+                existing.published_date = cand.published_date
+
+    merged = list(by_key.values())
+    for p in merged:
+        p.score = score_candidate(p, scoring_cfg, today=today)
+
+    merged.sort(key=lambda x: (x.score, x.upvotes, x.citations, x.published_date), reverse=True)
+    return merged[:limit]
+
+
+async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
+    today = date.today()
+    paths_cfg = cfg.get("paths", {})
+    state_path = PROJECT_ROOT / paths_cfg.get("state_file", "state/seen_papers.json")
+    seen_state = load_seen_state(state_path)
+    seen_index = build_seen_index(seen_state)
+
+    quotas = cfg.get("quotas", {})
+    per_bucket = int(quotas.get("candidates_per_bucket", 24))
+    scoring_cfg = cfg.get("scoring", {})
+
+    top_cfg = cfg.get("core_top_venue", {})
+    top_venues = top_cfg.get("top_venues", [])
+    top_days = int(top_cfg.get("lookback_days", 365))
+    relaxed_days = int(top_cfg.get("relaxed_lookback_days", 730))
+    min_before_relax = int(top_cfg.get("min_candidates_before_relax", 3))
+
+    rec_cfg = cfg.get("core_recent", {})
+    rec_days = int(rec_cfg.get("lookback_days", 90))
+
+    front_cfg = cfg.get("frontier_hot", {})
+    front_days = int(front_cfg.get("lookback_days", 14))
+
+    errors: list[str] = []
+    headers = {"User-Agent": USER_AGENT}
+    oa_api_key = str(((cfg.get("local") or {}).get("openalex_api_key") or "")).strip()
+
+    async with httpx.AsyncClient(headers=headers, follow_redirects=True) as client:
+        # 1) Core Top Venue (strict 1-year window first: OpenAlex + Crossref + arXiv accepted-comment scan)
+        top_since = today - timedelta(days=top_days)
+        oa_top_task = fetch_openalex(
+            client,
+            top_cfg.get("queries", []),
+            since_date=top_since,
+            bucket="core_top_venue",
+            top_venues=top_venues,
+            per_query=25,
+            require_top_venue=True,
+            api_key=oa_api_key,
+        )
+        cr_top_task = fetch_crossref(
+            client,
+            top_cfg.get("crossref_queries", top_cfg.get("dblp_queries", [])),
+            since_date=top_since,
+            bucket="core_top_venue",
+            top_venues=top_venues,
+            per_query=25,
+            require_top_venue=True,
+        )
+        arxiv_top_scan_task = fetch_arxiv(
+            client,
+            rec_cfg.get("arxiv_queries", []),
+            categories=rec_cfg.get("arxiv_categories", []),
+            since_date=top_since,
+            bucket="core_top_venue",
+            max_results=35,
+        )
+        usenix_years = sorted({today.year, top_since.year})
+        usenix_top_task = fetch_usenix_security(
+            client,
+            years=usenix_years,
+            domain_keywords=top_cfg.get("usenix_keywords", []),
+            since_date=top_since,
+            bucket="core_top_venue",
+        )
+
+        # 2) Core Recent (arXiv + OpenAlex, last 90 days)
+        rec_since = today - timedelta(days=rec_days)
+        arxiv_rec_task = fetch_arxiv(
+            client,
+            rec_cfg.get("arxiv_queries", []),
+            categories=rec_cfg.get("arxiv_categories", []),
+            since_date=rec_since,
+            bucket="core_recent",
+            max_results=25,
+        )
+        oa_rec_task = fetch_openalex(
+            client,
+            rec_cfg.get("openalex_queries", []),
+            since_date=rec_since,
+            bucket="core_recent",
+            top_venues=top_venues,
+            per_query=20,
+            require_top_venue=False,
+            api_key=oa_api_key,
+        )
+
+        # 3) Frontier Hot (HuggingFace Daily Papers + arXiv Embodied/VLA fallback)
+        hf_task = fetch_hf_daily_papers(
+            client,
+            lookback_days=front_days,
+            topic_keywords=front_cfg.get("topic_keywords", []),
+            min_upvotes=int(front_cfg.get("hf_min_upvotes", 15)),
+            bucket="frontier_hot",
+        )
+        arxiv_front_task = fetch_arxiv(
+            client,
+            front_cfg.get("arxiv_queries", []),
+            categories=front_cfg.get("arxiv_categories", []),
+            since_date=today - timedelta(days=max(front_days, 21)),
+            bucket="frontier_hot",
+            max_results=15,
+        )
+
+        (
+            (oa_top, err1),
+            (cr_top, err2),
+            (arxiv_top_raw, err_at),
+            (usenix_top, err_usx),
+            (arxiv_rec, err3),
+            (oa_rec, err4),
+            (hf_front, err5),
+            (arxiv_front, err6),
+        ) = await asyncio.gather(
+            oa_top_task,
+            cr_top_task,
+            arxiv_top_scan_task,
+            usenix_top_task,
+            arxiv_rec_task,
+            oa_rec_task,
+            hf_task,
+            arxiv_front_task,
+        )
+        errors.extend(err1 + err2 + err_at + err_usx + err3 + err4 + err5 + err6)
+
+        # Promote arXiv preprints whose comment explicitly announces top-venue acceptance
+        promoted_top: list[PaperCandidate] = []
+        for p in arxiv_top_raw + arxiv_rec:
+            comment = str((p.extra or {}).get("comment", ""))
+            comment_lower = comment.lower()
+            if (
+                comment
+                and "submitted to" not in comment_lower
+                and "under review" not in comment_lower
+                and "workshop" not in comment_lower
+                and match_top_venue(comment, top_venues)
+            ):
+                p_copy = PaperCandidate(**p.to_dict())
+                p_copy.bucket = "core_top_venue"
+                p_copy.is_top_venue = True
+                p_copy.venue = f"{p.venue} [{comment[:90]}]"
+                promoted_top.append(p_copy)
+
+        top_candidates = merge_and_dedupe(
+            oa_top + cr_top + usenix_top + promoted_top,
+            seen_index=seen_index,
+            scoring_cfg=scoring_cfg,
+            limit=per_bucket,
+            today=today,
+        )
+
+        window_relaxed = False
+        if len(top_candidates) < min_before_relax:
+            window_relaxed = True
+            relaxed_since = today - timedelta(days=relaxed_days)
+            oa_relax, err_r1 = await fetch_openalex(
+                client,
+                top_cfg.get("queries", []),
+                since_date=relaxed_since,
+                bucket="core_top_venue",
+                top_venues=top_venues,
+                per_query=25,
+                require_top_venue=True,
+                api_key=oa_api_key,
+            )
+            cr_relax, err_r2 = await fetch_crossref(
+                client,
+                top_cfg.get("crossref_queries", top_cfg.get("dblp_queries", [])),
+                since_date=relaxed_since,
+                bucket="core_top_venue",
+                top_venues=top_venues,
+                per_query=25,
+                require_top_venue=True,
+            )
+            usenix_relax, err_r3 = await fetch_usenix_security(
+                client,
+                years=list(range(relaxed_since.year, today.year + 1)),
+                domain_keywords=top_cfg.get("usenix_keywords", []),
+                since_date=relaxed_since,
+                bucket="core_top_venue",
+            )
+            errors.extend(err_r1 + err_r2 + err_r3)
+            top_candidates = merge_and_dedupe(
+                oa_top + cr_top + usenix_top + promoted_top + oa_relax + cr_relax + usenix_relax,
+                seen_index=seen_index,
+                scoring_cfg=scoring_cfg,
+                limit=per_bucket,
+                today=today,
+            )
+
+    recent_candidates = merge_and_dedupe(
+        arxiv_rec + oa_rec,
+        seen_index=seen_index,
+        scoring_cfg=scoring_cfg,
+        limit=per_bucket,
+        today=today,
+    )
+
+    frontier_candidates = merge_and_dedupe(
+        hf_front + arxiv_front,
+        seen_index=seen_index,
+        scoring_cfg={
+            "high_priority_terms": front_cfg.get("topic_keywords", []),
+            "medium_priority_terms": [],
+            "negative_terms": scoring_cfg.get("negative_terms", []),
+        },
+        limit=12,
+        today=today,
+    )
+
+    payload = {
+        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "date": today.isoformat(),
+        "seen_count": len(seen_state.get("papers", [])),
+        "core_top_venue_window_relaxed": window_relaxed,
+        "counts": {
+            "core_top_venue": len(top_candidates),
+            "core_recent": len(recent_candidates),
+            "frontier_hot": len(frontier_candidates),
+        },
+        "buckets": {
+            "core_top_venue": [p.to_dict() for p in top_candidates],
+            "core_recent": [p.to_dict() for p in recent_candidates],
+            "frontier_hot": [p.to_dict() for p in frontier_candidates],
+        },
+        "errors": errors,
+    }
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w", encoding="utf-8") as fh:
+        json.dump(payload, fh, ensure_ascii=False, indent=2)
+    return payload
+
+
+def extract_pdf_text(pdf_path: Path, max_pages: int = 24, max_chars: int = 90000) -> str:
+    reader = PdfReader(str(pdf_path))
+    chunks: list[str] = []
+    total_chars = 0
+    for idx, page in enumerate(reader.pages[:max_pages], start=1):
+        try:
+            text = (page.extract_text() or "").strip()
+        except Exception:
+            text = ""
+        if not text:
+            continue
+        block = f"\n--- PAGE {idx} / {len(reader.pages)} ---\n{text}\n"
+        if total_chars + len(block) > max_chars:
+            chunks.append(block[: max(0, max_chars - total_chars)])
+            break
+        chunks.append(block)
+        total_chars += len(block)
+    return "".join(chunks).strip()
+
+
+def strip_html_to_text(raw_html: str, max_chars: int = 90000) -> str:
+    cleaned = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", raw_html, flags=re.S | re.I)
+    cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned[:max_chars]
+
+
+async def run_fulltext(
+    paper_ids: list[str],
+    candidates_path: Path,
+    out_dir: Path,
+) -> list[dict[str, Any]]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    lookup: dict[str, dict[str, Any]] = {}
+    if candidates_path.exists():
+        data = json.loads(candidates_path.read_text(encoding="utf-8"))
+        for bucket_papers in (data.get("buckets") or {}).values():
+            for p in bucket_papers:
+                lookup[str(p.get("id", "")).lower()] = p
+
+    headers = {"User-Agent": USER_AGENT}
+    reports: list[dict[str, Any]] = []
+
+    async with httpx.AsyncClient(headers=headers, follow_redirects=True) as client:
+        for pid in paper_ids:
+            meta = lookup.get(pid.lower(), {"id": pid})
+            arxiv_id = normalize_arxiv_id(meta.get("arxiv_id") or pid)
+            pdf_urls: list[str] = []
+            if meta.get("pdf_url"):
+                pdf_urls.append(str(meta["pdf_url"]))
+            # Resolve official USENIX presentation pages to their open-access PDF automatically
+            landing_url = str(meta.get("url") or "")
+            if not pdf_urls and "usenix.org/conference/" in landing_url.lower():
+                try:
+                    page_resp = await client.get(landing_url, timeout=20.0)
+                    page_resp.raise_for_status()
+                    m_pdf = re.search(
+                        r'href="(https?://www\.usenix\.org/system/files/[^"]+\.pdf|/system/files/[^"]+\.pdf)"',
+                        page_resp.text,
+                        re.I,
+                    )
+                    if m_pdf:
+                        raw_pdf = m_pdf.group(1)
+                        pdf_urls.append(
+                            raw_pdf if raw_pdf.startswith("http") else f"https://www.usenix.org{raw_pdf}"
+                        )
+                except Exception:
+                    pass
+            if arxiv_id:
+                cand_arxiv_pdf = f"https://arxiv.org/pdf/{arxiv_id}.pdf"
+                if cand_arxiv_pdf not in pdf_urls:
+                    pdf_urls.append(cand_arxiv_pdf)
+
+            safe_name = re.sub(r"[^A-Za-z0-9_.\-]+", "_", pid)[:80]
+            pdf_path = out_dir / f"{safe_name}.pdf"
+            txt_path = out_dir / f"{safe_name}.txt"
+
+            downloaded = False
+            last_err = ""
+            for url in pdf_urls:
+                try:
+                    resp = await client.get(url, timeout=45.0)
+                    resp.raise_for_status()
+                    content = resp.content
+                    if content.startswith(b"%PDF") or "application/pdf" in resp.headers.get(
+                        "content-type", ""
+                    ).lower():
+                        pdf_path.write_bytes(content)
+                        text = extract_pdf_text(pdf_path)
+                        txt_path.write_text(text, encoding="utf-8")
+                        reports.append(
+                            {
+                                "id": pid,
+                                "title": meta.get("title", ""),
+                                "status": "ok_pdf",
+                                "pdf_path": str(pdf_path),
+                                "text_path": str(txt_path),
+                                "chars": len(text),
+                                "source_url": url,
+                            }
+                        )
+                        downloaded = True
+                        break
+                    last_err = f"Non-PDF response from {url}"
+                except Exception as exc:
+                    last_err = f"{url}: {exc}"
+
+            if not downloaded and arxiv_id:
+                ar5iv_url = f"https://ar5iv.labs.arxiv.org/html/{arxiv_id}"
+                try:
+                    resp = await client.get(ar5iv_url, timeout=35.0)
+                    resp.raise_for_status()
+                    text = strip_html_to_text(resp.text)
+                    if len(text) > 1000:
+                        txt_path.write_text(text, encoding="utf-8")
+                        reports.append(
+                            {
+                                "id": pid,
+                                "title": meta.get("title", ""),
+                                "status": "ok_ar5iv_html",
+                                "text_path": str(txt_path),
+                                "chars": len(text),
+                                "source_url": ar5iv_url,
+                            }
+                        )
+                        downloaded = True
+                except Exception as exc:
+                    last_err = f"{ar5iv_url}: {exc}"
+
+            if not downloaded:
+                reports.append(
+                    {
+                        "id": pid,
+                        "title": meta.get("title", ""),
+                        "venue": meta.get("venue", ""),
+                        "url": meta.get("url", ""),
+                        "status": "manual_search_needed",
+                        "error": last_err or "No open PDF URL available",
+                    }
+                )
+
+    return reports
+
+
+def run_verify(cfg: dict[str, Any], meta_json_path: Path) -> dict[str, Any]:
+    """Pre-send gate: verify none of today's selected papers were previously sent or duplicated."""
+    paths_cfg = cfg.get("paths", {})
+    state_path = PROJECT_ROOT / paths_cfg.get("state_file", "state/seen_papers.json")
+    state = load_seen_state(state_path)
+    seen_index = build_seen_index(state)
+
+    incoming = json.loads(meta_json_path.read_text(encoding="utf-8"))
+    papers_in = incoming if isinstance(incoming, list) else incoming.get("papers", [])
+
+    duplicates_in_history: list[dict[str, str]] = []
+    duplicates_within_batch: list[dict[str, str]] = []
+    batch_index: tuple[set[str], set[str], set[str], set[str], set[str]] = (
+        set(),
+        set(),
+        set(),
+        set(),
+        set(),
+    )
+
+    for item in papers_in:
+        cand = PaperCandidate(
+            id=str(item.get("id") or normalize_title(item.get("title", ""))[:48]),
+            title=str(item.get("title", "")).strip(),
+            doi=normalize_doi(item.get("doi")),
+            arxiv_id=normalize_arxiv_id(item.get("arxiv_id") or item.get("id")),
+        )
+        if not cand.title:
+            continue
+        if is_seen(cand, seen_index):
+            duplicates_in_history.append({"id": cand.id, "title": cand.title})
+        if is_seen(cand, batch_index):
+            duplicates_within_batch.append({"id": cand.id, "title": cand.title})
+        else:
+            batch_index[0].add(cand.id.lower())
+            if cand.doi:
+                batch_index[1].add(cand.doi)
+            if cand.arxiv_id:
+                batch_index[2].add(cand.arxiv_id)
+            nt = normalize_title(cand.title)
+            if nt:
+                batch_index[3].add(nt)
+            mt = normalize_main_title(cand.title)
+            if len(mt) >= 18:
+                batch_index[4].add(mt)
+
+    ok = not duplicates_in_history and not duplicates_within_batch
+    return {
+        "ok": ok,
+        "checked": len(papers_in),
+        "duplicates_in_history": duplicates_in_history,
+        "duplicates_within_batch": duplicates_within_batch,
+    }
+
+
+def run_record(cfg: dict[str, Any], meta_json_path: Path, digest_file: str) -> dict[str, Any]:
+    paths_cfg = cfg.get("paths", {})
+    state_path = PROJECT_ROOT / paths_cfg.get("state_file", "state/seen_papers.json")
+    state = load_seen_state(state_path)
+    seen_index = build_seen_index(state)
+
+    incoming = json.loads(meta_json_path.read_text(encoding="utf-8"))
+    papers_in = incoming if isinstance(incoming, list) else incoming.get("papers", [])
+    today_str = date.today().isoformat()
+    added = 0
+
+    for item in papers_in:
+        cand = PaperCandidate(
+            id=str(item.get("id") or normalize_title(item.get("title", ""))[:48]),
+            title=str(item.get("title", "")).strip(),
+            doi=normalize_doi(item.get("doi")),
+            arxiv_id=normalize_arxiv_id(item.get("arxiv_id") or item.get("id")),
+        )
+        if not cand.title or is_seen(cand, seen_index):
+            continue
+        record_entry = {
+            "id": cand.id,
+            "title": cand.title,
+            "doi": cand.doi,
+            "arxiv_id": cand.arxiv_id,
+            "venue": item.get("venue", ""),
+            "role": item.get("role", "digest"),
+            "digest_date": item.get("digest_date", today_str),
+            "digest_file": digest_file,
+        }
+        state.setdefault("papers", []).append(record_entry)
+        seen_index = build_seen_index(state)
+        added += 1
+
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {"added": added, "total_seen": len(state.get("papers", [])), "state_path": str(state_path)}
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Daily Paper Digest lightweight CLI")
+    parser.add_argument("--config", type=Path, default=None, help="Optional path to config.yaml")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_fetch = sub.add_parser("fetch", help="Fetch and rank unseen candidates into JSON")
+    p_fetch.add_argument(
+        "--output",
+        type=Path,
+        default=PROJECT_ROOT / "cache" / "candidates.json",
+        help="Output JSON path",
+    )
+
+    p_ft = sub.add_parser("fulltext", help="Download PDF/HTML fulltext for selected paper IDs")
+    p_ft.add_argument("--paper-ids", required=True, help="Comma-separated paper IDs")
+    p_ft.add_argument(
+        "--candidates",
+        type=Path,
+        default=PROJECT_ROOT / "cache" / "candidates.json",
+        help="Candidates JSON path",
+    )
+    p_ft.add_argument(
+        "--out-dir",
+        type=Path,
+        default=PROJECT_ROOT / "cache" / "fulltext",
+        help="Directory to store extracted PDF and text files",
+    )
+
+    p_ver = sub.add_parser("verify", help="Pre-send check: fail if any selected paper was already sent")
+    p_ver.add_argument("--meta-json", type=Path, required=True, help="JSON list of selected papers")
+
+    p_rec = sub.add_parser("record", help="Record delivered papers into seen_papers.json")
+    p_rec.add_argument("--meta-json", type=Path, required=True, help="JSON list of selected papers")
+    p_rec.add_argument("--digest-file", required=True, help="Path to generated digest markdown")
+
+    sub.add_parser("config", help="Print resolved runtime config summary")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    cfg = load_config(args.config)
+
+    if args.command == "fetch":
+        payload = asyncio.run(run_fetch(cfg, args.output))
+        print(
+            json.dumps(
+                {
+                    "output": str(args.output),
+                    "counts": payload["counts"],
+                    "core_top_venue_window_relaxed": payload["core_top_venue_window_relaxed"],
+                    "errors": payload["errors"],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    if args.command == "fulltext":
+        ids = [x.strip() for x in args.paper_ids.split(",") if x.strip()]
+        reports = asyncio.run(run_fulltext(ids, args.candidates, args.out_dir))
+        print(json.dumps({"results": reports}, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "verify":
+        res = run_verify(cfg, args.meta_json)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res["ok"] else 2
+
+    if args.command == "record":
+        res = run_record(cfg, args.meta_json, args.digest_file)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "config":
+        local_email = (cfg.get("local") or {}).get("email") or {}
+        print(
+            json.dumps(
+                {
+                    "profile": cfg.get("profile", {}),
+                    "quotas": cfg.get("quotas", {}),
+                    "email": {
+                        "recipient_configured": bool(local_email.get("recipient")),
+                        "recipient": local_email.get("recipient", ""),
+                        "subject_prefix": local_email.get("subject_prefix", "[论文精读]"),
+                        "gmail_account": local_email.get("gmail_account", ""),
+                    },
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

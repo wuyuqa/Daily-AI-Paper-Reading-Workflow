@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "papers": [
+    {
+      "id": "doi:10.14722/ndss.2026.231014",
+      "title": "ADGFUZZ: Assignment Dependency-Guided Fuzzing for Robotic Vehicles",
+      "doi": "10.14722/ndss.2026.231014",
+      "arxiv_id": "2026.23101",
+      "venue": "NDSS 2026",
+      "role": "core_top_venue",
+      "digest_date": "2026-12-10",
+      "digest_file": "digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2610.19566",
+      "title": "Mission (Im)Possible: Towards Autonomous Discovery of Autopilot Logic Flaws in Open-Source Drone Frameworks",
+      "doi": "",
+      "arxiv_id": "2610.19566",
+      "venue": "arXiv (cs.CR)",
+      "role": "core_recent",
+      "digest_date": "2026-12-10",
+      "digest_file": "digests/2026-12-10.md"
+    },
+    {
+      "id": "doi:10.1145/3828523.3857133",
+      "title": "ESROS2: Application Sandboxes for Secure ROS2",
+      "doi": "10.1145/3828523.3857133",
+      "arxiv_id": "8523.38571",
+      "venue": "ACM",
+      "role": "core_recent_brief",
+      "digest_date": "2026-12-10",
+      "digest_file": "digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2612.10967",
+      "title": "HALO: Jailbreaking Embodied Agents via Hierarchical Abstraction-Level Obfuscation",
+      "doi": "",
+      "arxiv_id": "2612.10967",
+      "venue": "arXiv (cs.CR)",
+      "role": "core_recent_brief",
+      "digest_date": "2026-12-10",
+      "digest_file": "digests/2026-12-10.md"
+    },
+    {
+      "id": "doi:10.1145/3847353.3847503",
+      "title": "DroneFuzz: Detecting Cyber-Physical Peripheral Vulnerabilities via MAVLink Fuzzing",
+      "doi": "10.1145/3847353.3847503",
+      "arxiv_id": "7353.38475",
+      "venue": "ACM CPSIoTSec 2026",
+      "role": "core_recent_brief",
+      "digest_date": "2026-12-10",
+      "digest_file": "digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2612.02290",
+      "title": "GigaEvo-Robotics: From Failed Rollouts to Reusable Skills for Long-Horizon Tasks in Simulation and on Real Robots",
+      "doi": "",
+      "arxiv_id": "2612.02290",
+      "venue": "HuggingFace Daily Papers",
+      "role": "frontier_hot",
+      "digest_date": "2026-12-10",
+      "digest_file": "digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2612.09718",
+      "title": "DexWAM: Learning General Dexterous World Action Model from Egocentric Human Data",
+      "doi": "",
+      "arxiv_id": "2612.09718",
+      "venue": "HuggingFace Daily Papers",
+      "role": "frontier_hot",
+      "digest_date": "2026-12-10",
+      "digest_file": "digests/2026-12-10.md"
+    }
+  ]
+}

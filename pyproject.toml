@@ -1,0 +1,19 @@
+[project]
+name = "daily-paper-digest"
+version = "0.1.0"
+description = "Lightweight daily top-venue and frontier paper digest pipeline for Embodied AI / ROS2 / DDS security"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27.0",
+    "pyyaml>=6.0.1",
+    "pypdf>=5.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

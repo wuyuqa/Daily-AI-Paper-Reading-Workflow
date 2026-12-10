@@ -1,0 +1,11 @@
+# Local secrets & recipient config
+config.local.yaml
+.env
+
+# Runtime cache & temporary downloads
+cache/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/

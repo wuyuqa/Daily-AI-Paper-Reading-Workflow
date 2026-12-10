@@ -1,0 +1,196 @@
+# Daily Embodied AI / ROS2 / DDS Security Paper Digest Configuration
+
+profile:
+  name: "具身智能逻辑漏洞挖掘（ROS2 / DDS）"
+  timezone: "Asia/Shanghai"
+  language: "zh-CN"
+
+quotas:
+  core_top_venue_deep_read: 1
+  core_recent_deep_read: 1
+  core_recent_brief: 3
+  frontier_hot_mentions: 2
+  candidates_per_bucket: 24
+
+# Bucket A: 主攻方向近 1 年顶会（若近 1 年未读候选不足 min_candidates，自动放宽至 relaxed_days 并打标）
+core_top_venue:
+  lookback_days: 365
+  relaxed_lookback_days: 730
+  min_candidates_before_relax: 3
+  top_venues:
+    # Security Big 4 + Top Security
+    - "IEEE Symposium on Security and Privacy"
+    - "S&P"
+    - "CCS"
+    - "Computer and Communications Security"
+    - "USENIX Security"
+    - "NDSS"
+    - "Network and Distributed System Security"
+    - "ACSAC"
+    - "RAID"
+    - "EuroS&P"
+    # Robotics Top Venues
+    - "ICRA"
+    - "International Conference on Robotics and Automation"
+    - "IROS"
+    - "Intelligent Robots and Systems"
+    - "Robotics: Science and Systems"
+    - "RSS"
+    - "CoRL"
+    - "Conference on Robot Learning"
+    - "IEEE Robotics and Automation Letters"
+    - "RA-L"
+    - "IJRR"
+    - "TRO"
+    - "IEEE Transactions on Robotics"
+    # Software Engineering & Systems Top Venues
+    - "ICSE"
+    - "International Conference on Software Engineering"
+    - "FSE"
+    - "ESEC/FSE"
+    - "ASE"
+    - "Automated Software Engineering"
+    - "ISSTA"
+    - "Software Testing and Analysis"
+    - "SOSP"
+    - "OSDI"
+    - "ASPLOS"
+    - "RTSS"
+    - "DAC"
+  queries:
+    - "ROS2 security OR ROS 2 vulnerability OR ROS2 fuzzing OR SROS2"
+    - "\"Data Distribution Service\" security OR \"Fast DDS\" OR \"Cyclone DDS\" OR eProsima OR RTPS vulnerability"
+    - "robotic middleware security OR robot operating system vulnerability OR rmw_fastrtps OR rmw_cyclonedds"
+    - "embodied AI security OR embodied agent vulnerability OR robot logic bug"
+    - "autonomous vehicle logic vulnerability OR robotic fuzzing OR UAV fuzzing"
+    - "cyber-physical system logic bug OR semantic vulnerability robotics"
+  crossref_queries:
+    - "ROS2 security vulnerability fuzzing"
+    - "Data Distribution Service Fast DDS Cyclone DDS RTPS security vulnerability"
+    - "robotic fuzzing logic vulnerability"
+    - "embodied AI security robot attack"
+    - "autonomous driving logic bug fuzzing"
+    - "UAV fuzzing logic vulnerability"
+  usenix_keywords:
+    - "ros2"
+    - "ros 2"
+    - "sros2"
+    - "data distribution service"
+    - "fast dds"
+    - "cyclone dds"
+    - "rtps"
+    - "robot"
+    - "robotic"
+    - "embodied"
+    - "autonomous vehicle"
+    - "autonomous driving"
+    - "autoware"
+    - "px4"
+    - "ardupilot"
+    - "mavlink"
+    - "drone"
+    - "uav"
+    - "cyber-physical"
+
+# Bucket B: 主攻方向近期最新（防“水文”，由 CLI 初筛 + Agent 严格把关）
+core_recent:
+  lookback_days: 90
+  preferred_recent_days: 30
+  arxiv_categories:
+    - "cs.CR"
+    - "cs.RO"
+    - "cs.SE"
+    - "cs.SY"
+  arxiv_queries:
+    - "(ti:ROS2 OR abs:ROS2 OR ti:\"ROS 2\" OR abs:\"ROS 2\" OR abs:SROS2 OR abs:\"Data Distribution Service\" OR abs:\"Fast DDS\" OR abs:\"Cyclone DDS\" OR abs:RTPS OR abs:eProsima) AND (security OR vulnerability OR fuzzing OR bug OR attack OR exploit)"
+    - "(ti:embodied OR abs:\"embodied AI\" OR abs:\"embodied agent\" OR ti:robot OR abs:robotic) AND (vulnerability OR \"logic bug\" OR \"logic flaw\" OR fuzzing OR jailbreak OR backdoor OR exploit OR security)"
+    - "(ti:autonomous OR abs:Autoware OR abs:PX4 OR abs:ArduPilot OR abs:UAV) AND (\"logic bug\" OR \"semantic bug\" OR fuzzing OR vulnerability OR \"stateful fuzzing\")"
+  openalex_queries:
+    - "ROS2 vulnerability OR ROS 2 security OR SROS2 OR \"Data Distribution Service\" security OR \"Fast DDS\" OR \"Cyclone DDS\""
+    - "embodied AI security OR robot logic vulnerability OR robotic fuzzing"
+
+# Bucket C: 具身智能 & AI 大模型高热前沿（末尾 3 篇一句话速览 + 简短补充）
+frontier_hot:
+  lookback_days: 14
+  hf_min_upvotes: 15
+  topic_keywords:
+    - "embodied"
+    - "vla"
+    - "vision-language-action"
+    - "world model"
+    - "humanoid"
+    - "robot"
+    - "manipulation"
+    - "navigation"
+    - "agent"
+    - "reasoning"
+    - "llm"
+    - "multimodal"
+    - "reinforcement learning"
+    - "post-training"
+  arxiv_categories:
+    - "cs.RO"
+    - "cs.AI"
+    - "cs.CL"
+  arxiv_queries:
+    - "(ti:\"vision-language-action\" OR ti:VLA OR ti:\"world model\" OR ti:embodied) AND (robot OR policy OR agent)"
+
+# 相关性加权词表（供粗排打分使用）
+scoring:
+  high_priority_terms:
+    - "ros2"
+    - "ros 2"
+    - "sros2"
+    - "data distribution service"
+    - "fast dds"
+    - "cyclone dds"
+    - "eprosima"
+    - "rtps"
+    - "rmw_fastrtps"
+    - "rmw_cyclonedds"
+    - "logic vulnerability"
+    - "logic bug"
+    - "logic flaw"
+    - "semantic bug"
+    - "stateful fuzzing"
+    - "embodied"
+    - "autoware"
+    - "px4"
+    - "ardupilot"
+    - "nav2"
+    - "moveit"
+  medium_priority_terms:
+    - "fuzzing"
+    - "vulnerability"
+    - "exploit"
+    - "robot"
+    - "robotics"
+    - "middleware"
+    - "cyber-physical"
+    - "uav"
+    - "autonomous"
+    - "oracle"
+    - "verification"
+    - "model checking"
+    - "attack"
+    - "security"
+  negative_terms:
+    - "survey"
+    - "a review of"
+    - "systematic review"
+    - "literature review"
+    - "bibliometric"
+    - "drug delivery"
+    - "dentistry"
+    - "dental"
+
+# 可选增强：Undermind Remote MCP（未配置或 OAuth 过期时自动忽略，不影响主流程）
+undermind:
+  enabled: true
+  mcp_url: "https://mcp.undermind.ai/mcp"
+  note: "若当前会话已连接 Undermind MCP，可在筛选主攻论文时调用做补充检索；未连接时直接使用免费底座候选。"
+
+paths:
+  state_file: "state/seen_papers.json"
+  cache_dir: "cache"
+  digests_dir: "digests"

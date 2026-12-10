@@ -1,0 +1,231 @@
+"""Unit tests for the lightweight daily paper digest pipeline."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+from pathlib import Path
+
+from src.paper_digest import (
+    build_seen_index,
+    is_seen,
+    merge_and_dedupe,
+    run_record,
+    run_verify,
+    score_candidate,
+)
+from src.sources import (
+    PaperCandidate,
+    extract_code_url,
+    make_canonical_id,
+    match_top_venue,
+    normalize_arxiv_id,
+    normalize_doi,
+    reconstruct_openalex_abstract,
+)
+
+
+def test_normalizers_and_canonical_id() -> None:
+    assert normalize_doi("https://doi.org/10.1145/3576915.3623123") == "10.1145/3576915.3623123"
+    assert normalize_arxiv_id("https://arxiv.org/abs/2601.12345v2") == "2601.12345"
+    assert make_canonical_id("Foo", arxiv_id="2601.12345v1") == "arxiv:2601.12345"
+    assert make_canonical_id("Foo", doi="https://doi.org/10.1109/SP.2026.1") == "doi:10.1109/sp.2026.1"
+
+
+def test_top_venue_word_boundary_matching() -> None:
+    venues = ["CCS", "S&P", "NDSS", "ICRA", "USENIX Security", "IEEE Robotics and Automation Letters"]
+    assert match_top_venue("ACM CCS 2026", venues)
+    assert match_top_venue("2026 IEEE Symposium on S&P", venues)
+    assert match_top_venue("Proceedings of ICRA 2026", venues)
+    assert match_top_venue("35th USENIX Security Symposium", venues)
+    # Must exclude workshops / companion tracks from main top-venue bucket
+    assert not match_top_venue("2026 IEEE Symposium on S&P Workshops", venues)
+    assert not match_top_venue("ICSE Companion Proceedings", venues)
+    # Must not false-match short acronym inside unrelated words
+    assert not match_top_venue("Success Stories in Robotics", venues)
+    assert not match_top_venue("ArXiv Preprint", venues)
+
+
+def test_reconstruct_openalex_abstract_and_code_url() -> None:
+    inv = {"Fuzzing": [0], "ROS2": [1], "DDS": [2], "at": [3], "https://github.com/org/ros2fuzz.": [4]}
+    text = reconstruct_openalex_abstract(inv)
+    assert text == "Fuzzing ROS2 DDS at https://github.com/org/ros2fuzz."
+    assert extract_code_url(text) == "https://github.com/org/ros2fuzz"
+
+
+def test_dedupe_merge_and_scoring() -> None:
+    seen_state = {
+        "version": 1,
+        "papers": [
+            {
+                "id": "arxiv:2505.00001",
+                "title": "Already Read ROS2 Paper",
+                "arxiv_id": "2505.00001",
+            }
+        ],
+    }
+    seen_idx = build_seen_index(seen_state)
+
+    p_seen = PaperCandidate(
+        id="arxiv:2505.00001",
+        title="Already Read ROS2 Paper",
+        arxiv_id="2505.00001",
+    )
+    assert is_seen(p_seen, seen_idx)
+
+    p_dblp = PaperCandidate(
+        id="dblp:ros2logicfuzz",
+        title="ROS2LogicFuzz: Finding Logic Vulnerabilities in DDS",
+        venue="ACM CCS",
+        is_top_venue=True,
+        published_date="2026-08-01",
+    )
+    p_oa = PaperCandidate(
+        id="oa:ros2logicfuzz",
+        title="ROS2LogicFuzz: Finding Logic Vulnerabilities in DDS!",
+        venue="arXiv",
+        abstract="Stateful fuzzing for ROS2 and Fast DDS finding 12 logic bugs.",
+        pdf_url="https://arxiv.org/pdf/2608.00123.pdf",
+        code_url="https://github.com/demo/ros2logicfuzz",
+        citations=8,
+        published_date="2026-08-15",
+    )
+    p_survey = PaperCandidate(
+        id="arxiv:2609.00999",
+        title="A Survey on Robot Security",
+        abstract="A systematic review of robot security papers.",
+        published_date="2026-09-01",
+    )
+
+    scoring_cfg = {
+        "high_priority_terms": ["ros2", "dds", "logic vulnerability", "logic bug", "stateful fuzzing"],
+        "medium_priority_terms": ["fuzzing", "robot", "security"],
+        "negative_terms": ["survey", "systematic review"],
+    }
+
+    merged = merge_and_dedupe(
+        [p_seen, p_dblp, p_oa, p_survey],
+        seen_index=seen_idx,
+        scoring_cfg=scoring_cfg,
+        limit=10,
+        today=date(2026, 12, 10),
+    )
+    assert len(merged) == 2
+    assert merged[0].is_top_venue is True
+    assert merged[0].code_url == "https://github.com/demo/ros2logicfuzz"
+    assert merged[0].citations == 8
+    assert merged[0].score > merged[1].score
+    assert score_candidate(p_survey, scoring_cfg, today=date(2026, 12, 10)) < 0
+
+
+def test_run_record_persists_and_deduplicates(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("src.paper_digest.PROJECT_ROOT", tmp_path)
+    meta_path = tmp_path / "selected.json"
+    meta_path.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "arxiv:2611.11111",
+                    "title": "Finding Stateful Logic Bugs in ROS 2 DDS Middleware",
+                    "arxiv_id": "2611.11111",
+                    "venue": "NDSS 2026",
+                    "role": "core_top_venue",
+                },
+                {
+                    "id": "arxiv:2611.11111",
+                    "title": "Finding Stateful Logic Bugs in ROS 2 DDS Middleware",
+                    "arxiv_id": "2611.11111",
+                    "venue": "NDSS 2026",
+                    "role": "core_top_venue",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cfg = {"paths": {"state_file": "state/seen_papers.json"}}
+    res = run_record(cfg, meta_path, "digests/2026-12-10.md")
+    assert res["added"] == 1
+    assert res["total_seen"] == 1
+
+    # Second run should add 0 duplicates
+    res2 = run_record(cfg, meta_path, "digests/2026-12-10.md")
+    assert res2["added"] == 0
+    assert res2["total_seen"] == 1
+
+
+def test_fuzzy_title_dedup_and_verify_gate(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("src.paper_digest.PROJECT_ROOT", tmp_path)
+    state_dir = tmp_path / "state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    (state_dir / "seen_papers.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "papers": [
+                    {
+                        "id": "doi:10.14722/ndss.2026.231014",
+                        "title": "ADGFUZZ: Assignment Dependency-Guided Fuzzing for Robotic Vehicles",
+                        "doi": "10.14722/ndss.2026.231014",
+                        "arxiv_id": "",
+                    },
+                    {
+                        "id": "arxiv:2612.02290",
+                        "title": "GigaEvo-Robotics: From Failed Rollouts to Reusable Skills for Long-Horizon Tasks in Simulation and on Real Robots",
+                        "arxiv_id": "2612.02290",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    cfg = {"paths": {"state_file": "state/seen_papers.json"}}
+
+    # 1) Camera-ready / arXiv variant with slightly different title & different ID must be caught
+    dup_meta = tmp_path / "dup.json"
+    dup_meta.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "arxiv:2601.99999",
+                    "title": "ADGFuzz: Assignment Dependency Guided Fuzzing for Robotic Vehicle",
+                },
+                {
+                    "id": "hf:gigaevo",
+                    "title": "GigaEvo-Robotics: From Failed Rollouts to Reusable Skills for Long-Horizon Tasks",
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    res_dup = run_verify(cfg, dup_meta)
+    assert res_dup["ok"] is False
+    assert len(res_dup["duplicates_in_history"]) == 2
+
+    # 2) Clean unseen papers pass; duplicate inside same batch fails
+    clean_meta = tmp_path / "clean.json"
+    clean_meta.write_text(
+        json.dumps(
+            [
+                {"id": "arxiv:2608.06088", "title": "IcFuzz: Fuzzing Isaac Sim with Semantic Stage Guidance"},
+                {"id": "doi:10.1109/icra.2026.1", "title": "The Case of Metadata Leakage in ROS 2"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    assert run_verify(cfg, clean_meta)["ok"] is True
+
+    batch_dup_meta = tmp_path / "batch_dup.json"
+    batch_dup_meta.write_text(
+        json.dumps(
+            [
+                {"id": "arxiv:2608.06088", "title": "IcFuzz: Fuzzing Isaac Sim with Semantic Stage Guidance"},
+                {"id": "oa:icfuzz", "title": "IcFuzz: Fuzzing Isaac Sim with Semantic Stage Guidance!"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    res_batch = run_verify(cfg, batch_dup_meta)
+    assert res_batch["ok"] is False
+    assert len(res_batch["duplicates_within_batch"]) == 1
+

@@ -1,0 +1,6 @@
+# 复制本文件为 config.local.yaml 并填入你的个人收件邮箱（config.local.yaml 已被 .gitignore 忽略）
+email:
+  recipient: "your-name@outlook.com"
+  subject_prefix: "[论文精读]"
+  # 可选：若 Gmail 连接了多个账号，可指定发送账号（留空则使用默认已登录账号）
+  gmail_account: ""
