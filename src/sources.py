@@ -7,7 +7,7 @@ import html
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import quote_plus
 
@@ -483,6 +483,7 @@ async def fetch_hf_daily_papers(
     topic_keywords: list[str],
     min_upvotes: int = 10,
     bucket: str = "frontier_hot",
+    today: date | None = None,
 ) -> tuple[list[PaperCandidate], list[str]]:
     """Fetch recent hot papers from HuggingFace Daily Papers API (free, no key)."""
     results: list[PaperCandidate] = []
@@ -500,7 +501,8 @@ async def fetch_hf_daily_papers(
         errors.append(f"hf_daily_papers: {exc}")
         return results, errors
 
-    cutoff = date.today() - timedelta(days=max(lookback_days, 14))
+    ref_today = today or date.today()
+    cutoff = ref_today - timedelta(days=max(lookback_days, 14))
     kw_lower = [k.lower() for k in topic_keywords]
 
     for row in items if isinstance(items, list) else []:
@@ -668,11 +670,16 @@ async def fetch_hn_stories(
     lookback_days: int = 7,
     min_points: int = 40,
     bucket: str = "frontier_news",
+    today: date | None = None,
 ) -> tuple[list[PaperCandidate], list[str]]:
     """Fetch recent high-signal AI / Embodied / Robotics news from HackerNews Algolia API (free, no key)."""
     results: list[PaperCandidate] = []
     errors: list[str] = []
-    since_ts = int((date.today() - timedelta(days=lookback_days)).strftime("%s"))
+    ref_today = today or date.today()
+    since_dt = datetime(ref_today.year, ref_today.month, ref_today.day, tzinfo=timezone.utc) - timedelta(
+        days=lookback_days
+    )
+    since_ts = int(since_dt.timestamp())
 
     for idx, q in enumerate(queries):
         if idx > 0:
@@ -729,11 +736,13 @@ async def fetch_github_trending_repos(
     lookback_days: int = 14,
     min_stars: int = 80,
     bucket: str = "frontier_news",
+    today: date | None = None,
 ) -> tuple[list[PaperCandidate], list[str]]:
     """Fetch fast-rising open-source Embodied AI / Robotics / LLM repos via GitHub Search API (free)."""
     results: list[PaperCandidate] = []
     errors: list[str] = []
-    since_str = (date.today() - timedelta(days=lookback_days)).isoformat()
+    ref_today = today or date.today()
+    since_str = (ref_today - timedelta(days=lookback_days)).isoformat()
 
     for idx, q in enumerate(queries):
         if idx > 0:

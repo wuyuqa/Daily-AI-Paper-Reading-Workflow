@@ -1,24 +1,30 @@
-# 每日论文精读 Agent 执行手册（v2.1）
+# 每日论文精读 Agent 执行手册（v2.2 — 云端 / 本地通用版）
 
-你正在执行每天早上 07:00（Asia/Shanghai）触发的《具身智能逻辑漏洞挖掘（ROS2 / DDS）》每日精读任务。严格执行以下 5 步：**高度相关优先、通俗易懂又精炼、严格去重、读完删 PDF、绝不编造数据**。
+你正在执行每天早上 07:00（`Asia/Shanghai`）触发的《具身智能逻辑漏洞挖掘（ROS2 / DDS）》每日精读任务。严格执行以下 6 步：**高度相关优先、通俗易懂又精炼、严格去重、读完删 PDF、绝不编造数据、执行完毕推送回 `main` 持久化去重状态**。
 
-工作目录：`/home/wuyuqa/knowledgement`
-Python 解释器：`/home/wuyuqa/knowledgement/.venv/bin/python`
+- 工作目录：当前仓库根目录（含 `pyproject.toml` 与 `config.yaml`，不要硬编码个人绝对路径）
+- 运行方式：统一使用 `uv run python -m src.paper_digest ...`
+- 配套仓库技能：`.agents/skills/daily-paper-digest/SKILL.md`（与本手册保持同步）
 
 ---
 
-## Step 1：拉取多源未读候选 + 全网实时热点检索
+## Step 1：同步最新状态 + 读取配置 + 拉取多源未读候选
 
-1. 运行配置检查与多源抓取（OpenAlex + Crossref + USENIX Security + arXiv + HackerNews + GitHub + HuggingFace，已自动剔除历史已发论文与新闻）：
+1. 先拉取远端 `main`，确保拿到最新去重记录 `state/seen_papers.json`：
    ```bash
-   /home/wuyuqa/knowledgement/.venv/bin/python -m src.paper_digest config
-   /home/wuyuqa/knowledgement/.venv/bin/python -m src.paper_digest fetch --output /home/wuyuqa/knowledgement/cache/candidates.json
+   git pull --rebase origin main || true
    ```
-2. 读取 `/home/wuyuqa/knowledgement/cache/candidates.json`。
-3. **全网实时前沿检索（不限于论文）**：用内置 `search_web` 做 2 次简短检索，抓取近 **1~3 天**真实发生的重磅进展（排除纯融资八卦）：
+2. 运行配置检查与多源抓取（OpenAlex + Crossref + USENIX Security + arXiv + HackerNews + GitHub + HuggingFace，已自动剔除历史已发论文与新闻）：
+   ```bash
+   uv run python -m src.paper_digest config
+   uv run python -m src.paper_digest fetch --output cache/candidates.json
+   ```
+   - 记下 `config` 输出里的 `today`（已按 `Asia/Shanghai` 解析的 `YYYY-MM-DD`，后续归档路径、标题与 frontmatter 均以此为准）和 `email.recipient`（自动按「环境变量 `DIGEST_RECIPIENT` > 仓库 `config.local.yaml` > 云端项目资源 `/home/antigravity/upload/config.local.yaml`」解析）。
+3. 读取 `cache/candidates.json`。
+4. **全网实时前沿检索（不限于论文）**：用内置网页搜索工具做 2 次简短检索，抓取近 **1~3 天**真实发生的重磅进展（排除纯融资八卦）：
    - 1 次查 **具身智能前沿**（头部机器人厂商/实验室发布、开源 VLA/世界模型/仿真器、ROS2 生态重要更新）
    - 1 次查 **大模型现状**（主流模型发布、Agent/Coding/推理能力与开源生态新动态）
-4. （可选增强）若当前会话已挂载 **Undermind MCP** 且 Tier 1 候选偏少，可顺带调用补搜 1 次；否则直接继续。
+5. （可选增强）若当前会话已挂载 **Undermind MCP** 且 Tier 1 候选偏少，可顺带调用补搜 1 次；否则直接继续。
 
 ---
 
@@ -26,8 +32,8 @@ Python 解释器：`/home/wuyuqa/knowledgement/.venv/bin/python`
 
 **固定为 3 篇全文精读（无速览）**，互相不重复且从未发过，**高度相关且近期的好论文永远排最前**：
 
-- **第 1 篇（近 1 年顶会，`role: "core_top_venue"`）**：从 `buckets.core_top_venue` 挑选最契合你方向的近 1 年顶会主会论文（若 `core_top_venue_window_relaxed` 为 `true` 简短注明放宽至近 2 年）。
-- **第 2~3 篇（近期好论文，`role: "core_recent"`）**：从 `buckets.core_recent` 挑选 **2 篇**近期（优先近 30~60 天）、与你方向**高度相关且质量过硬**（有真实系统目标、实证结果/真漏洞或开源代码）的论文，严拒水文。
+- **第 1 篇（近 1 年顶会，`role: "core_top_venue"`）**：从 `buckets.core_top_venue` 挑选最契合方向的近 1 年顶会主会论文（若 `core_top_venue_window_relaxed` 为 `true` 简短注明放宽至近 2 年）。
+- **第 2~3 篇（近期好论文，`role: "core_recent"`）**：从 `buckets.core_recent` 挑选 **2 篇**近期（优先近 30~60 天）、高度相关且质量过硬（有真实系统目标、实证结果/真漏洞或开源代码）的论文，严拒水文。
 
 ### 相关性与攻防红线（严格执行）
 - **Tier 1（永远最优先，`tier: "tier1"`）**：直接面向 **ROS2 / DDS / RTPS 协议与中间件、具身智能/机器人/自动驾驶软件栈（Nav2 / MoveIt2 / Autoware / Isaac Sim / PX4 / ArduPilot 等）** 的**逻辑漏洞挖掘、Fuzzing、动静态分析、LLM 辅助找洞**，以及**漏洞自动修补 / 补丁验证方案**（允许少量高价值攻击面实证测量）。
@@ -40,32 +46,32 @@ Python 解释器：`/home/wuyuqa/knowledgement/.venv/bin/python`
 
 ## Step 3：去重强制校验 + 下载 3 篇全文精读
 
-1. 把今日选中的 **全部 3 篇论文 + 末尾简报引用的全部新闻/项目（每项带 `id`, `title`, `url`, `doi`, `arxiv_id`, `venue`, `role`）** 写入 `/home/wuyuqa/knowledgement/cache/today_selected.json`，运行强制去重校验：
+1. 把今日选中的 **全部 3 篇论文 + 末尾简报引用的全部新闻/项目（每项带 `id`, `title`, `url`, `doi`, `arxiv_id`, `venue`, `role`）** 写入 `cache/today_selected.json`，运行强制去重校验：
    ```bash
-   /home/wuyuqa/knowledgement/.venv/bin/python -m src.paper_digest verify --meta-json /home/wuyuqa/knowledgement/cache/today_selected.json
+   uv run python -m src.paper_digest verify --meta-json cache/today_selected.json
    ```
    - **若返回非 0**：立刻替换重复篇目/新闻并重新 `verify` 直到 `"ok": true`。
 2. 对选中的 **3 篇论文** 下载全文并提取文本：
    ```bash
-   /home/wuyuqa/knowledgement/.venv/bin/python -m src.paper_digest fulltext --paper-ids "<id1>,<id2>,<id3>" --candidates /home/wuyuqa/knowledgement/cache/candidates.json --out-dir /home/wuyuqa/knowledgement/cache/fulltext
+   uv run python -m src.paper_digest fulltext --paper-ids "<id1>,<id2>,<id3>" --candidates cache/candidates.json --out-dir cache/fulltext
    ```
-3. 用 `read_file` 精读提取出的 `cache/fulltext/*.txt`。如遇闭源顶会返回 `manual_search_needed`，用 `search_web` 查作者公开版并如实标注。
+3. 读取并精读提取出的 `cache/fulltext/*.txt`。如遇闭源顶会返回 `manual_search_needed`，用网页搜索查作者公开版并如实标注。
 
 ---
 
 ## Step 4：按“精炼 + 通俗易懂”模板撰写报告与归档
 
-1. 写入 `/home/wuyuqa/knowledgement/digests/YYYY-MM-DD.md`（带 YAML frontmatter），纯正文写入 `/home/wuyuqa/knowledgement/cache/email_body.md`。
+1. 写入 `digests/<today>.md`（带 YAML frontmatter），纯正文写入 `cache/email_body.md`。
 2. **精炼 & 易懂硬标准（非常重要！）**：
    - **说人话，少堆生僻黑话**：像师兄早上给你口头讲论文一样——先用 1 句大白话说清“这篇解决什么具体麻烦”（最好带个 10 字小例子，比如“风吹偏了程序却以为到了”）；专业词（如 Oracle、状态机、切片）顺手点透它实际在干嘛；
    - **每篇严格控制在 220~300 字**，全部短要点、禁止大段文字墙，整封邮件 **3 分钟内轻松读完**；
-   - **不要使用 Markdown 管道表格**（`| a | b |`），保证 Outlook 排版清爽；
+   - **不要使用 Markdown 管道表格**（`| a | b |`），保证 Outlook 与 Gmail 排版清爽；
    - 末尾简报分 **「具身智能前沿」** 和 **「大模型现状」** 两小块，各 2~3 条超短快讯（每条 1~2 句人话 + 来源链接，过滤融资八卦）。
 3. 严格套用以下模板：
 
 ```markdown
 ---
-date: YYYY-MM-DD
+date: <today>
 tags: [paper-digest, embodied-security, ros2, dds]
 deep_read:
   - "<顶会篇标题>"
@@ -73,7 +79,7 @@ deep_read:
   - "<近期篇 2 标题>"
 ---
 
-# 每日论文精读与前沿简报（YYYY-MM-DD）
+# 每日论文精读与前沿简报（<today>）
 
 > 3 篇全文精读（1 篇近 1 年顶会 + 2 篇近期高相关好论文）+ 具身智能与大模型动态（约 3 分钟读完）
 
@@ -117,12 +123,26 @@ deep_read:
 
 ## Step 5：发送至 Outlook 并登记去重 + 自动删 PDF
 
-1. 用裸 `gmail` CLI 发送（若 `config.local.yaml` 未配置收件箱则跳过并提醒）：
+1. 用裸 `gmail` CLI 发送（若未配置收件箱则跳过并提醒）：
    ```bash
-   gmail mutate send --to "<recipient>" --subject "[论文精读 YYYY-MM-DD] <2个核心关键词>" --md --body-file /home/wuyuqa/knowledgement/cache/email_body.md
+   gmail mutate send --to "<recipient>" --subject "<subject_prefix> <today> <2个核心关键词>" --md --body-file cache/email_body.md
    ```
-   若无人值守（`AGY_UNATTENDED`）拦截外发，自动改用 `gmail mutate create-draft`。
+   若无人值守（`AGY_UNATTENDED`）拦截外发，自动改用 `gmail mutate create-draft`：
+   ```bash
+   gmail mutate create-draft --to "<recipient>" --subject "<subject_prefix> <today> <2个核心关键词>" --md --body-file cache/email_body.md
+   ```
 2. **登记全部已发论文与新闻并自动删除缓存 PDF（防止磁盘爆满）**：
    ```bash
-   /home/wuyuqa/knowledgement/.venv/bin/python -m src.paper_digest record --meta-json /home/wuyuqa/knowledgement/cache/today_selected.json --digest-file /home/wuyuqa/knowledgement/digests/YYYY-MM-DD.md
+   uv run python -m src.paper_digest record --meta-json cache/today_selected.json --digest-file digests/<today>.md
    ```
+
+---
+
+## Step 6：推送归档与去重状态回 `main`（云端持久化必需）
+
+```bash
+git add digests/<today>.md state/seen_papers.json
+git commit -m "chore(digest): archive <today> daily paper digest"
+git pull --rebase origin main
+git push origin main
+```

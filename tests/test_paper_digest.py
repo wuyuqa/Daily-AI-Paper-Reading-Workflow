@@ -10,7 +10,9 @@ from src.paper_digest import (
     build_seen_index,
     classify_tier,
     is_seen,
+    load_config,
     merge_and_dedupe,
+    resolve_today,
     run_cleanup,
     run_record,
     run_verify,
@@ -291,4 +293,54 @@ def test_url_dedup_and_auto_pdf_cleanup(tmp_path: Path, monkeypatch) -> None:
 
     # Explicit cleanup on empty dir is safe
     assert run_cleanup(cfg)["removed_files"] == 0
+
+
+def test_load_config_precedence_and_upload_fallback(tmp_path: Path, monkeypatch) -> None:
+    base_cfg = tmp_path / "config.yaml"
+    base_cfg.write_text("profile:\n  timezone: Asia/Shanghai\n", encoding="utf-8")
+
+    upload_cfg = tmp_path / "upload_config.local.yaml"
+    upload_cfg.write_text(
+        'email:\n  recipient: "upload@outlook.com"\n  subject_prefix: "[上传]"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("src.paper_digest.DEFAULT_UPLOAD_LOCAL_CONFIG", upload_cfg)
+    for var in (
+        "DIGEST_LOCAL_CONFIG",
+        "DIGEST_RECIPIENT",
+        "DIGEST_SUBJECT_PREFIX",
+        "DIGEST_GMAIL_ACCOUNT",
+        "OPENALEX_API_KEY",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    # 1) Falls back to uploaded project resource when repo config.local.yaml is absent
+    cfg1 = load_config(base_cfg)
+    assert cfg1["local"]["email"]["recipient"] == "upload@outlook.com"
+    assert cfg1["local"]["email"]["subject_prefix"] == "[上传]"
+
+    # 2) Repo config.local.yaml overrides upload fallback
+    local_cfg = tmp_path / "config.local.yaml"
+    local_cfg.write_text(
+        'email:\n  recipient: "local@outlook.com"\n  subject_prefix: "[本地]"\n',
+        encoding="utf-8",
+    )
+    cfg2 = load_config(base_cfg)
+    assert cfg2["local"]["email"]["recipient"] == "local@outlook.com"
+
+    # 3) Environment variables take highest priority
+    monkeypatch.setenv("DIGEST_RECIPIENT", "env@outlook.com")
+    monkeypatch.setenv("OPENALEX_API_KEY", "test-oa-key")
+    cfg3 = load_config(base_cfg)
+    assert cfg3["local"]["email"]["recipient"] == "env@outlook.com"
+    assert cfg3["local"]["email"]["subject_prefix"] == "[本地]"
+    assert cfg3["local"]["openalex_api_key"] == "test-oa-key"
+
+
+def test_resolve_today_respects_timezone() -> None:
+    sh_date = resolve_today({"profile": {"timezone": "Asia/Shanghai"}})
+    assert isinstance(sh_date, date)
+    fallback_date = resolve_today({"profile": {"timezone": "Invalid/Timezone"}})
+    assert fallback_date == date.today()
+
 

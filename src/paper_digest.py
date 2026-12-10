@@ -15,11 +15,13 @@ import argparse
 import asyncio
 import difflib
 import json
+import os
 import re
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 import yaml
@@ -42,6 +44,7 @@ from src.sources import (
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_UPLOAD_LOCAL_CONFIG = Path("/home/antigravity/upload/config.local.yaml")
 
 
 def load_yaml(path: Path) -> dict[str, Any]:
@@ -51,12 +54,59 @@ def load_yaml(path: Path) -> dict[str, Any]:
         return yaml.safe_load(fh) or {}
 
 
+def resolve_today(cfg: dict[str, Any]) -> date:
+    """Resolve today's date in the configured profile timezone (default Asia/Shanghai)."""
+    tz_name = str((cfg.get("profile") or {}).get("timezone") or "Asia/Shanghai").strip()
+    if tz_name:
+        try:
+            return datetime.now(ZoneInfo(tz_name)).date()
+        except ZoneInfoNotFoundError:
+            pass
+    return date.today()
+
+
 def load_config(config_path: Path | None = None) -> dict[str, Any]:
     base_path = config_path or (PROJECT_ROOT / "config.yaml")
     cfg = load_yaml(base_path)
-    local_path = base_path.parent / "config.local.yaml"
-    local_cfg = load_yaml(local_path)
-    cfg["local"] = local_cfg if local_cfg else {}
+
+    local_sources: list[str] = []
+    local_cfg: dict[str, Any] = {}
+
+    # Priority for YAML file: explicit DIGEST_LOCAL_CONFIG > repo config.local.yaml > cloud project upload
+    candidate_paths: list[Path] = []
+    env_local_path = os.environ.get("DIGEST_LOCAL_CONFIG", "").strip()
+    if env_local_path:
+        candidate_paths.append(Path(env_local_path))
+    candidate_paths.append(base_path.parent / "config.local.yaml")
+    candidate_paths.append(DEFAULT_UPLOAD_LOCAL_CONFIG)
+
+    for cand in candidate_paths:
+        if cand.is_file():
+            loaded = load_yaml(cand)
+            if isinstance(loaded, dict) and loaded:
+                local_cfg = loaded
+                local_sources.append(str(cand))
+                break
+
+    email_cfg = dict(local_cfg.get("email") or {})
+    if os.environ.get("DIGEST_RECIPIENT", "").strip():
+        email_cfg["recipient"] = os.environ["DIGEST_RECIPIENT"].strip()
+        local_sources.append("env:DIGEST_RECIPIENT")
+    if os.environ.get("DIGEST_SUBJECT_PREFIX", "").strip():
+        email_cfg["subject_prefix"] = os.environ["DIGEST_SUBJECT_PREFIX"].strip()
+        local_sources.append("env:DIGEST_SUBJECT_PREFIX")
+    if os.environ.get("DIGEST_GMAIL_ACCOUNT", "").strip():
+        email_cfg["gmail_account"] = os.environ["DIGEST_GMAIL_ACCOUNT"].strip()
+        local_sources.append("env:DIGEST_GMAIL_ACCOUNT")
+    if email_cfg:
+        local_cfg["email"] = email_cfg
+
+    if os.environ.get("OPENALEX_API_KEY", "").strip():
+        local_cfg["openalex_api_key"] = os.environ["OPENALEX_API_KEY"].strip()
+        local_sources.append("env:OPENALEX_API_KEY")
+
+    cfg["local"] = local_cfg
+    cfg["local_sources"] = local_sources
     return cfg
 
 
@@ -254,7 +304,7 @@ def merge_and_dedupe(
 
 
 async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
-    today = date.today()
+    today = resolve_today(cfg)
     paths_cfg = cfg.get("paths", {})
     state_path = PROJECT_ROOT / paths_cfg.get("state_file", "state/seen_papers.json")
     seen_state = load_seen_state(state_path)
@@ -351,6 +401,7 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             lookback_days=fb_days,
             min_points=40,
             bucket="frontier_signals",
+            today=today,
         )
         gh_task = fetch_github_trending_repos(
             client,
@@ -358,6 +409,7 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             lookback_days=max(fb_days, 14),
             min_stars=80,
             bucket="frontier_signals",
+            today=today,
         )
         hf_task = fetch_hf_daily_papers(
             client,
@@ -365,6 +417,7 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             topic_keywords=fb_keywords,
             min_upvotes=int(fb_cfg.get("hf_min_upvotes", 15)),
             bucket="frontier_signals",
+            today=today,
         )
 
         (
@@ -732,7 +785,7 @@ def run_record(
 
     incoming = json.loads(meta_json_path.read_text(encoding="utf-8"))
     papers_in = incoming if isinstance(incoming, list) else incoming.get("papers", [])
-    today_str = date.today().isoformat()
+    today_str = resolve_today(cfg).isoformat()
     added = 0
 
     for item in papers_in:
@@ -860,12 +913,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "config":
-        local_email = (cfg.get("local") or {}).get("email") or {}
+        local_cfg = cfg.get("local") or {}
+        local_email = local_cfg.get("email") or {}
         print(
             json.dumps(
                 {
+                    "today": resolve_today(cfg).isoformat(),
+                    "project_root": str(PROJECT_ROOT),
                     "profile": cfg.get("profile", {}),
                     "quotas": cfg.get("quotas", {}),
+                    "local_sources": cfg.get("local_sources", []),
+                    "openalex_api_key_configured": bool(str(local_cfg.get("openalex_api_key") or "").strip()),
                     "email": {
                         "recipient_configured": bool(local_email.get("recipient")),
                         "recipient": local_email.get("recipient", ""),
