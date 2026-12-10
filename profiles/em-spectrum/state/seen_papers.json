@@ -1,4 +1,104 @@
 {
   "version": 1,
-  "papers": []
+  "papers": [
+    {
+      "id": "arxiv:2612.00934",
+      "title": "Hybrid Beamforming and Trajectory Design for Multi-static ISAC in Low-Altitude Cell-Free Networks",
+      "doi": "",
+      "arxiv_id": "2612.00934",
+      "url": "https://arxiv.org/abs/2612.00934",
+      "venue": "IEEE Transactions on Vehicular Technology (Accepted, 2026)",
+      "role": "core_top_venue",
+      "digest_date": "2026-12-10",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2610.10994",
+      "title": "From Echoes to Evidence: Cooperative Fusion for Integrated Sensing and Communication",
+      "doi": "",
+      "arxiv_id": "2610.10994",
+      "url": "https://arxiv.org/abs/2610.10994",
+      "venue": "arXiv (cs.NI)",
+      "role": "core_recent",
+      "digest_date": "2026-12-10",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2609.24119",
+      "title": "Sensing While Communicating: Active Online Spectrum Cartography via Air-Ground Cooperation",
+      "doi": "",
+      "arxiv_id": "2609.24119",
+      "url": "https://arxiv.org/abs/2609.24119",
+      "venue": "arXiv (eess.SP)",
+      "role": "core_recent",
+      "digest_date": "2026-12-10",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-10.md"
+    },
+    {
+      "id": "news:quadsat-spectraloc-2026-12-07",
+      "title": "Quadsat to Showcase Passive UAV RF Sensing Payload at AOC 2026",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://www.unmannedsystemstechnology.com/2026/12/quadsat-to-showcase-passive-uav-rf-sensing-payload-at-aoc-2026/",
+      "venue": "Unmanned Systems Technology",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-10",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-10.md"
+    },
+    {
+      "id": "news:viavi-hanyang-6g-isac-2026-12-08",
+      "title": "VIAVI and Hanyang University Partner to Build 6G Testbed and Study Digital Twin-enabled ISAC",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://www.briefs.co/news/viavi-and-hanyang-university-partner-to-build-6g-testbed-and/",
+      "venue": "Briefs / Industry News",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-10",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-10.md"
+    },
+    {
+      "id": "gh:adswill/onair-sdr",
+      "title": "adswill/OnAir-SDR: Cross-Platform Open-Source SDR Spectrum Analyzer",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://github.com/adswill/OnAir-SDR",
+      "venue": "GitHub Open Source",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-10",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2612.13082",
+      "title": "OpticsLab: Can LLM Agents Run Laboratory Experiments?",
+      "doi": "",
+      "arxiv_id": "2612.13082",
+      "url": "https://huggingface.co/papers/2612.13082",
+      "venue": "HuggingFace Daily Papers",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-10",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2612.12838",
+      "title": "RSI-Exam 1.0: Benchmarking Recursive Self-Improvement through Executable Research",
+      "doi": "",
+      "arxiv_id": "2612.12838",
+      "url": "https://huggingface.co/papers/2612.12838",
+      "venue": "HuggingFace Daily Papers",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-10",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-10.md"
+    },
+    {
+      "id": "news:open-source-ai-models-2026-12-07",
+      "title": "Open source AI blossoms with new U.S. and Chinese model releases",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://www.techtarget.com/news/open-source-ai-blossoms-with-new-us-and-chinese-model-releases/876531/",
+      "venue": "TechTarget",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-10",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-10.md"
+    }
+  ]
 }
