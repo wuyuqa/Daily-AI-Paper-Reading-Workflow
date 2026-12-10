@@ -6,13 +6,13 @@ profile:
   language: "zh-CN"
 
 quotas:
-  core_top_venue_deep_read: 2
-  core_recent_deep_read: 3
+  core_top_venue_deep_read: 1
+  core_recent_deep_read: 2
   frontier_embodied_news: 3
   frontier_llm_news: 3
   candidates_per_bucket: 28
 
-# Bucket A: 近 1 年顶会（2 篇精读：Tier 1 精确 ROS2/DDS/具身漏洞挖掘与修补优先，不足用 Tier 2 协议状态机/逻辑漏洞挖掘与修补补位）
+# Bucket A: 近 1 年顶会（1 篇精读：Tier 1 精确 ROS2/DDS/具身漏洞挖掘与修补优先，不足用 Tier 2 补位）
 core_top_venue:
   lookback_days: 365
   relaxed_lookback_days: 730
@@ -102,10 +102,10 @@ core_top_venue:
     - "patch"
     - "repair"
 
-# Bucket B: 近期最新高质论文（3 篇精读：同样遵循 Tier 1 优先 → Tier 2 方法迁移补位）
+# Bucket B: 近期最新高质论文（2 篇精读：高度相关且近期的好论文优先，Tier 1 优先 → Tier 2 方法迁移补位）
 core_recent:
   lookback_days: 90
-  preferred_recent_days: 45
+  preferred_recent_days: 30
   arxiv_categories:
     - "cs.CR"
     - "cs.RO"

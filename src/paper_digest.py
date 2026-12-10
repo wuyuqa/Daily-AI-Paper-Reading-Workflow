@@ -160,7 +160,7 @@ def score_candidate(
 
     # Tier 1 exact domain match bonus (ROS2/DDS/Embodied/Robotics)
     if paper.tier == "tier1":
-        score += 10.0
+        score += 14.0
 
     for term in scoring_cfg.get("high_priority_terms", []):
         if term.lower() in haystack:
@@ -170,7 +170,7 @@ def score_candidate(
             score += 1.5
     for term in scoring_cfg.get("negative_terms", []):
         if term.lower() in haystack:
-            score -= 10.0
+            score -= 15.0
 
     if paper.is_top_venue:
         score += 5.0
@@ -188,7 +188,9 @@ def score_candidate(
             pub_dt = date.fromisoformat(paper.published_date[:10])
             age_days = max((today - pub_dt).days, 0)
             if age_days <= 30:
-                score += 3.0
+                score += 5.0
+            elif age_days <= 60:
+                score += 3.5
             elif age_days <= 90:
                 score += 2.0
             elif age_days <= 365:

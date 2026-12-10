@@ -140,6 +140,127 @@
       "role": "frontier_hot",
       "digest_date": "2026-12-10",
       "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "doi:10.1109/icra57385.2026.11696324",
+      "title": "RVSPEC: Cyber-Physical Interplay Graphs for Formal Specification of Robotic Vehicle Control Software",
+      "doi": "10.1109/icra57385.2026.11696324",
+      "arxiv_id": "7385.2026",
+      "url": "https://doi.org/10.1109/icra57385.2026.11696324",
+      "venue": "ICRA 2026",
+      "role": "core_top_venue",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "doi:10.14722/ndss.2026.241081",
+      "title": "An LLM-Driven Fuzzing Framework for Detecting Logic Instruction Bugs in PLCs",
+      "doi": "10.14722/ndss.2026.241081",
+      "arxiv_id": "2026.24108",
+      "url": "https://doi.org/10.14722/ndss.2026.241081",
+      "venue": "NDSS 2026",
+      "role": "core_top_venue",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2610.16369",
+      "title": "RoboBugBench: Benchmarking Automated Repair of Real Robot Software Under an Audited Behavioral Oracle",
+      "doi": "",
+      "arxiv_id": "2610.16369",
+      "url": "https://arxiv.org/abs/2610.16369",
+      "venue": "arXiv (cs.RO)",
+      "role": "core_recent",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2611.16116",
+      "title": "Robo-SWE: An Executable Issue-Resolution Dataset Mined from Robot Software Repositories",
+      "doi": "",
+      "arxiv_id": "2611.16116",
+      "url": "https://arxiv.org/abs/2611.16116",
+      "venue": "arXiv (cs.SE)",
+      "role": "core_recent",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2611.03709",
+      "title": "InterceptFuzz: Interception-based Stateful Fuzzing of Single-Process Targets",
+      "doi": "",
+      "arxiv_id": "2611.03709",
+      "url": "https://arxiv.org/abs/2611.03709",
+      "venue": "arXiv (cs.CR)",
+      "role": "core_recent",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "news:ace-robotics-kairos-3.2",
+      "title": "ACE Robotics Open-Sources Kairos 3.2 World-Action Model",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://www.manilatimes.net/2026/12/09/tmt-newswire/media-outreach-newswire/ace-robotics-open-sources-kairos-32-a-world-action-model-that-learns-zero-shot-and-in-context-robot-skills-from-egocentric-human-data/2486607",
+      "venue": "Media OutReach / Web",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "news:spirit-ai-v1.8",
+      "title": "Spirit AI Releases Open-Source Spirit v1.8 Embodied Model",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://roboticsandautomationnews.com/2026/12/07/spirit-ai-releases-open-source-model-to-improve-robot-learning-efficiency/108208/",
+      "venue": "Robotics & Automation News",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "gh:dbwls99706/ros2-engineering-skills",
+      "title": "dbwls99706/ros2-engineering-skills: Agent skill for production-grade ROS 2 development",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://github.com/dbwls99706/ros2-engineering-skills",
+      "venue": "GitHub Open Source",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "news:openai-anthropic-joint-cryptography-2026",
+      "title": "OpenAI and Anthropic Joint Statement on Cryptography and AI Capabilities",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://www.anthropic.com/news/joint-statement-cryptography",
+      "venue": "Anthropic / OpenAI",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "news:deepseek-systemic-risk-policy-2026",
+      "title": "DeepSeek Sets Safety Conditions for Releasing Most Capable Model Weights",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://technode.com/2026/12/04/deepseek-sets-safety-conditions-for-releasing-its-most-capable-model-weights/",
+      "venue": "TechNode",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "news:anthropic-claude-explore-beta-2026",
+      "title": "Anthropic Launches Claude Explore Beta for Reusing Shared Artifacts",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://www.unite.ai/anthropic-launches-claude-explore-beta-for-reusing-shared-artifacts/",
+      "venue": "Unite.AI",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
     }
   ]
 }
