@@ -1,11 +1,14 @@
 ---
 name: em-spectrum-digest
-description: Run the daily Unmanned-Platform Electromagnetic Spectrum Situational Awareness & Fusion paper digest workflow end-to-end (fetch unseen candidates with --profile em-spectrum, web-search 1-3 day frontier news, verify dedup, fulltext deep-read 3 papers in plain Chinese, archive markdown under profiles/em-spectrum/digests, send via Gmail CLI with unattended draft fallback, record state, and commit/push to main).
+description: Run the daily Rate-Constrained Multi-UAV Adaptive Bit Allocation & Cooperative Jammer Localization / SINR Estimation paper digest workflow end-to-end (fetch unseen candidates with --profile em-spectrum, web-search 1-3 day frontier news, verify dedup, fulltext deep-read 3 papers in plain Chinese, archive markdown under profiles/em-spectrum/digests, send via Gmail CLI with unattended draft fallback, record state, and commit/push to main).
 ---
 
-# Daily EM-Spectrum Paper Digest Skill (v2.3 — Cloud & Local Ready)
+# Daily EM-Spectrum Paper Digest Skill (v2.4 — Cloud & Local Ready)
 
-执行面向 **《基于无人平台的多电磁频谱空间的态势感知与融合》** 的每日精读定时任务（每天早上 **07:30 `Asia/Shanghai`**）。
+执行面向 **《通信受限下多无人平台自适应比特分配与协同干扰源定位 / SINR 估计》** 的每日精读定时任务（每天早上 **07:30 `Asia/Shanghai`**）。
+
+> **核心研究问题画像（选篇与“启发”写作的唯一准绳）**：
+> 两台或多台无人机/接收机同时监听通信信号与干扰信号。每台机从本地观测能估计什么、又必须从队友那里传什么，才能在**机间通信比特预算严格受限**的前提下，既少传数据又算准**各机 SINR** 以及 **干扰源的方位角与距离**？进一步，在有限总比特预算下如何对多参数（方位角、功率等）做**联合最优比特分配**，并在**复杂动态/非平稳环境**（原有静态分配失效时）实现**在线自适应比特分配**？
 
 所有命令均在仓库根目录（包含 `pyproject.toml`）下通过 `uv run python -m src.paper_digest --profile em-spectrum ...` 运行，**严禁硬编码个人本地路径**。
 
@@ -30,32 +33,38 @@ description: Run the daily Unmanned-Platform Electromagnetic Spectrum Situationa
    ```
 4. 读取 `profiles/em-spectrum/cache/candidates.json`。
 5. **全网实时前沿检索（不限于论文）**：使用内置网页搜索工具做 2 次简短检索，抓取近 **1~3 天**真实发生的重磅进展（排除纯融资八卦）：
-   - 1 次查 **无人平台与电磁/通感前沿**（无人机集群协同、低空空域监测与反无人机感知、6G/ISAC 通感一体化、动态频谱共享、开源 SDR / GNU Radio / RF 数据集与工具更新）
+   - 1 次查 **无人平台协同感知与抗干扰/定位前沿**（无人机集群受限通信协同、干扰源测向定位与抗干扰、任务导向压缩/量化通信、开源 SDR 测向工具与数据集更新）
    - 1 次查 **AI 与大模型现状**（多模态/时序/科学 AI、主流大模型发布与科研 Agent 开源生态新动态）
 6. （可选增强）若当前会话已挂载 **Undermind MCP** 且 Tier 1 候选偏少，可顺带调用补搜 1 次；否则直接继续。
 
 ---
 
-## Step 2：3 篇高相关好论文精准筛选（主攻方向绝对优先，尽量 0 篇【方法迁移】）
+## Step 2：3 篇高相关好论文精准筛选（紧扣三大核心支柱，尽量 0 篇【方法迁移】）
 
-**固定为 3 篇全文精读（无速览）**，互相不重复且从未发过，**高度相关（无人平台 + 电磁频谱态势感知与多源融合）永远绝对优先**：
+**固定为 3 篇全文精读（无速览）**，互相不重复且从未发过，**紧密贴合研究问题画像的论文永远绝对优先**：
 
-- **第 1 篇（近 1 年顶刊/顶会，`role: "core_top_venue"`）**：从 `buckets.core_top_venue` 挑选最契合主攻方向的 `tier1` 顶刊/顶会论文（如 JSAC / TWC / TCOM / TCCN / TMC / IoT-J / TVT / TSP / TAES / JSTSP / TSIPN / TGRS / Information Fusion / T-RO / INFOCOM / DySPAN / MobiCom / ICASSP / FUSION / ICRA / IROS；若 `core_top_venue_window_relaxed` 为 `true` 简短注明放宽至近 2 年）。
-- **第 2~3 篇（近期好论文，`role: "core_recent"`）**：从 `buckets.core_recent` 挑选 **2 篇**近期（优先近 30~90 天，若 `core_recent_window_relaxed` 为 `true` 则已自动放宽至近 180 天）、与主攻方向**高度相关且质量过硬**（有清晰建模/算法、实测或仿真硬指标、真实数据或开源代码）的 `tier1` 论文，严拒水文。
+- **第 1 篇（近 1 年顶刊/顶会，`role: "core_top_venue"`）**：从 `buckets.core_top_venue` 挑选最契合主攻方向的 `tier1` 顶刊/顶会论文（如 IEEE TSP / TSIPN / SPL / TAES / JSTSP / TIT / JSAC / TWC / TCOM / TCCN / TMC / IoT-J / TVT / Information Fusion / ICASSP / SPAWC / FUSION / INFOCOM / DySPAN / GLOBECOM / ICC；若 `core_top_venue_window_relaxed` 为 `true` 简短注明放宽至近 2 年）。
+- **第 2~3 篇（近期好论文，`role: "core_recent"`）**：从 `buckets.core_recent` 挑选 **2 篇**近期（优先近 30~90 天，若 `core_recent_window_relaxed` 为 `true` 则已自动放宽至近 180 天）、与研究问题**高度相关且质量过硬**（有清晰的数学建模/最优分配/估计推导、CRLB 或误差硬指标、实测或仿真验证）的 `tier1` 论文，严拒水文。
 
-### 相关性分级与严控【方法迁移】铁律（必须严格执行！）
-1. **Priority 1（最高优先，`tier1` 核心直击）**：直接面向 **多无人平台（UAV/无人机集群/USV/UGV）协同频谱感知、三维/时空频电磁频谱地图构建（REM / Spectrum Cartography）、辐射源定位与跟踪、宽带信号识别（AMC/SEI）与异常/干扰/欺骗检测、多域（时-频-空）多源电磁态势融合、以及无人平台通感一体化（ISAC）** 的高质论文。
-2. **Priority 2（次优先，`tier1` 强相关域内）**：虽未显式部署在多无人机，但直接解决**电磁频谱地图重建、多节点协作频谱感知/融合、复杂电磁环境辐射源识别与抗干扰态势理解**的核心算法论文（可顺滑落到无人平台集群场景）。
+### 相关性三大支柱与严控【方法迁移】铁律（必须严格执行！）
+1. **Priority 1（最高优先，`tier1` 核心直击）**：直接面向 **通信/速率/带宽受限下的分布式参数估计、量化协同定位与多参数比特分配**，包括：
+   - 量化/比特受限下的多接收机/多无人机/传感器网络**联合参数比特分配**（如为 AOA/DOA 方位角、RSS/接收功率、TDOA 分配量化比特）
+   - 基于 **CRLB / Fisher 信息矩阵（FIM）/ 速率-失真（Rate-Distortion）/ MSE** 的任务导向量化（Task-Oriented Quantization）与**动态/非平稳环境下的在线自适应比特分配**
+   - 通信受限下的**协同干扰源/辐射源定位（方位角 + 距离）**与 **SINR / 干扰功率估计**
+2. **Priority 2（次优先，`tier1` 强相关域内）**：
+   - 多接收机 / 多无人机协同**干扰源或辐射源定位（AOA + RSS / TDOA 混合定位、仅测角/测功率协同定位）**、局部观测可观测性分析与信息互补融合；
+   - 复杂动态干扰环境下的**分布式 SINR / 干扰功率估计**、抗干扰状态跟踪与受限回传分布式滤波（如事件触发量化、自适应量化卡尔曼/贝叶斯融合）。
 3. **定向网页补搜闸门（选 Tier 2 之前必须先执行！）**：
-   - 若 `candidates.json` 某桶中真正合格的未读 `tier1` 论文不足（顶会桶合格 `tier1` < 1 篇，或近期桶合格 `tier1` < 2 篇），**绝不要直接去选 Tier 2 `【方法迁移】`**！
-   - 必须先用内置网页搜索做 1~2 次定向补搜（例如 `"UAV" OR "drone" ("radio environment map" OR "spectrum cartography" OR "cooperative spectrum sensing" OR "emitter localization" OR "electromagnetic situational awareness" OR "ISAC" fusion) 2025 2026`），优先补齐未读 `tier1` 论文并纳入 `today_selected.json` 走去重校验。
+   - 若 `candidates.json` 某桶中真正合格的未读 `tier1` 论文不足（顶会桶合格 `tier1` < 1 篇，或近期桶合格 `tier1` < 2 篇），**绝不要凑数选 ISAC 波束赋形或直接选 Tier 2 `【方法迁移】`**！
+   - 必须先用内置网页搜索做 1~2 次定向补搜（例如 `("bit allocation" OR "adaptive quantization" OR "quantized localization" OR "rate-constrained") ("distributed estimation" OR "jammer localization" OR "emitter localization" OR "AOA" OR "RSS" OR "SINR" OR "Cramer-Rao" OR "Fisher information") 2024..2026`），优先补齐未读 `tier1` 论文并纳入 `today_selected.json` 走去重校验。
 4. **Tier 2（`【方法迁移】`，仅限真正耗尽时的最后兜底）**：
    - **目标每日 0 篇 `【方法迁移】`**。只要还有合格的未读 `tier1` 论文（含放宽时间窗与定向补搜结果），**一律禁止选 Tier 2**。
-   - 仅当所有 `tier1` 渠道均已耗尽、**实在凑不够 3 篇**时，才允许选 **至多 1 篇** 顶刊/顶会通用多源融合/时空图补全/异常检测论文补位；标题前必须加 `【方法迁移】`，并在卡片中注明“当日未读 Tier 1 候选已耗尽，故以方法迁移补位”及具体如何迁移到无人平台电磁频谱态势感知与融合。
-5. **坚决排除（即使被脚本标成 `tier1` 也要人工踢除）**：
-   - ❌ **纯射频硬件/天线/微波电路器件设计**（如贴片天线、超表面加工、功放/LNA/CMOS 电路、波导）
-   - ❌ **纯底层信道编码 / 无感知融合的传统 MIMO 波束赋形与纯传输速率优化**
-   - ❌ **纯光学/红外图像分割、医学/农林遥感、纯机械/飞控电池优化、Survey/Review/Tutorial 综述**
+   - 仅当所有 `tier1` 渠道均已耗尽、**实在凑不够 3 篇**时，才允许选 **至多 1 篇** 顶刊/顶会通用“受限通信分布式状态估计 / 速率失真量化融合”论文补位；标题前必须加 `【方法迁移】`，并在卡片中注明“当日未读 Tier 1 候选已耗尽，故以方法迁移补位”及如何具体迁移到方位角/功率多参数自适应比特分配。
+5. **坚决排除（即使被脚本标成 `tier1` 也要人工踢除！）**：
+   - ❌ **纯 ISAC 发射端波形设计 / 混合波束赋形 / RIS 智能反射面 / 纯无人机航迹功耗优化**（无量化比特分配、无受限通信分布式参数估计核心的一律踢除！）
+   - ❌ **纯单节点 AMC 调制分类 / SEI 射频指纹识别 / 纯物理层加密防窃听（Eavesdropper / Wiretap）/ 纯大范围频谱地图图像补全**
+   - ❌ **大模型权重压缩量化（LLM / Neural Network Weight Quantization）**——注意不要和无线测量比特量化混淆！
+   - ❌ **纯射频硬件/天线/微波电路、纯信道编码、纯 Survey/Review 综述**
 
 ---
 
@@ -78,17 +87,17 @@ description: Run the daily Unmanned-Platform Electromagnetic Spectrum Situationa
 
 1. 写入 `profiles/em-spectrum/digests/<today>.md`（带 YAML frontmatter），纯正文（不含 frontmatter）写入 `profiles/em-spectrum/cache/email_body.md`。
 2. **精炼 & 易懂硬标准（非常重要！）**：
-   - **说人话，少堆生僻黑话**：像同门师兄/师姐早上给你口头讲论文一样——先用 1 句大白话说清“这篇解决什么具体麻烦”（最好带个 10 字小例子，比如“多架无人机测的频谱有遮挡盲区怎么拼成一张完整地图”）；专业词（如 REM、TDOA、ISAC、张量补全、图融合）顺手用一句人话点透它在干嘛；
+   - **说人话，少堆生僻黑话**：像同门师兄/师姐早上给你口头讲论文一样——先用 1 句大白话说清“这篇解决什么具体麻烦”（最好带个 10 字小例子，比如“机间带宽紧时，多给角度还是多给功率分比特”）；专业词（如 CRLB、Fisher 信息、量化门限、TDOA/AOA、速率-失真）顺手用一句人话点透它在干嘛；
    - **每篇严格控制在 220~300 字**，全部短要点、禁止大段文字墙，整封邮件 **3 分钟内轻松读完**；
    - **不要使用 Markdown 管道表格**（`| a | b |`），保证 QQ 邮箱 / Outlook / Gmail 排版清爽；
-   - 末尾简报分 **「无人平台与电磁/通感前沿」** 和 **「AI 与大模型现状」** 两小块，各 2~3 条超短快讯（每条 1~2 句人话 + 来源链接，过滤融资八卦）。
+   - 末尾简报分 **「无人平台协同与抗干扰/定位前沿」** 和 **「AI 与大模型现状」** 两小块，各 2~3 条超短快讯（每条 1~2 句人话 + 来源链接，过滤融资八卦）。
 3. 严格套用以下模板：
 
 ```markdown
 ---
 date: <today>
 profile: em-spectrum
-tags: [paper-digest, em-spectrum, uav, situational-awareness, fusion]
+tags: [paper-digest, em-spectrum, bit-allocation, quantized-localization, sinr-estimation]
 deep_read:
   - "<顶刊/顶会篇标题>"
   - "<近期篇 1 标题>"
@@ -97,7 +106,7 @@ deep_read:
 
 # 每日论文精读与前沿简报（<today>）
 
-> 3 篇全文精读（1 篇近 1 年顶刊/顶会 + 2 篇近期高相关好论文）+ 无人平台电磁/通感与 AI 前沿（约 3 分钟读完）
+> 3 篇全文精读（1 篇近 1 年顶刊/顶会 + 2 篇近期高相关好论文）+ 无人平台协同定位与 AI 前沿（约 3 分钟读完）
 
 ---
 
@@ -108,9 +117,9 @@ deep_read:
 - **一句话看懂**：<≤30 字大白话，说清解决什么事>
 - **故事与动机**：<2 句直白讲清：现有做法哪里卡壳（可举一句小例子）+ 作者怎么换思路破局>
 - **核心做法与创新**：
-  - <创新/方法 1：用通俗语言说清怎么感知、建模或融合（≤35 字）>
-  - <创新/方法 2：说清关键算法/协同机制或核心亮点（≤35 字）>
-- **战果与启发**：**战果** <1 句硬数据：在什么场景/数据集测的、精度/误差/定位或抗干扰提升了多少>；**启发** <1 句局限 + 能怎么用到无人平台多电磁频谱态势感知与融合>。
+  - <创新/方法 1：用通俗语言说清本地算什么/队友传什么，或怎么分配比特/设计量化（≤35 字）>
+  - <创新/方法 2：说清如何适配动态复杂环境、优化指标（如 CRLB/MSE）或核心亮点（≤35 字）>
+- **战果与启发**：**战果** <1 句硬数据：比特预算省了多少、定位/角度/SINR 误差降了多少>；**启发** <1 句局限 + 能直接怎么用到你的多参数自适应比特分配、干扰源定位或 SINR 估计>。
 
 ---
 
@@ -124,9 +133,9 @@ deep_read:
 
 ---
 
-## 三、无人平台电磁/通感 & AI 前沿简报
+## 三、无人平台协同定位 & AI 前沿简报
 
-**无人平台与电磁/通感前沿**
+**无人平台协同与抗干扰/定位前沿**
 - **[<动态标题 1>](<url>)**：<1~2 句大白话说清出了什么新东西、为什么重要>
 - **[<动态标题 2>](<url>)**：<1~2 句大白话说清出了什么新东西、为什么重要>
 

@@ -27,14 +27,14 @@
     ```text
     请使用仓库自带的 daily-paper-digest 技能（.agents/skills/daily-paper-digest/SKILL.md）完成今日《具身智能逻辑漏洞挖掘FUZZ（ROS2 / DDS）》每日论文精读与前沿简报全流程：拉取最新 main、检索与筛选 3 篇未读高相关论文并全文精读、生成归档至 digests/YYYY-MM-DD.md、经 gmail CLI 发至配置的 Outlook 收件箱（若 AGY_UNATTENDED 拦截则自动创建草稿）、登记 state/seen_papers.json 并清理缓存 PDF，最后 commit 并 push 回 main 分支。
     ```
-- **第二方向（`--profile em-spectrum`）**：`《基于无人平台的多电磁频谱空间的态势感知与融合》`
+- **第二方向（`--profile em-spectrum`）**：`《通信受限下多无人平台自适应比特分配与协同干扰源定位 / SINR 估计》`
   - 技能：`.agents/skills/em-spectrum-digest/SKILL.md`
   - 配置、归档与状态：`profiles/em-spectrum/config.yaml`、`profiles/em-spectrum/digests/`、`profiles/em-spectrum/state/seen_papers.json`
   - 私密配置优先级（与默认方向完全隔离）：`DIGEST_EM_SPECTRUM_RECIPIENT` 环境变量 → `profiles/em-spectrum/config.local.yaml` → `/home/antigravity/upload/config.em-spectrum.local.yaml`
   - **Schedule**：`CRON_TZ=Asia/Shanghai 30 7 * * *`（每天 07:30 北京时间）
   - **Prompt**：
     ```text
-    请使用仓库自带的 em-spectrum-digest 技能（.agents/skills/em-spectrum-digest/SKILL.md）完成今日《基于无人平台的多电磁频谱空间的态势感知与融合》每日论文精读与前沿简报全流程：拉取最新 main，调用 --profile em-spectrum config/fetch 并结合网页搜索筛选 3 篇未读高相关论文全文精读（大白话精炼卡片，尽量 0 篇方法迁移），归档至 profiles/em-spectrum/digests/<today>.md，经 gmail CLI 发送至配置收件箱（若 AGY_UNATTENDED 拦截外发则自动创建草稿），登记 profiles/em-spectrum/state/seen_papers.json 并清理缓存 PDF，最后 commit 并 push 回 main 分支。
+    请使用仓库自带的 em-spectrum-digest 技能（.agents/skills/em-spectrum-digest/SKILL.md）完成今日《通信受限下多无人平台自适应比特分配与协同干扰源定位 / SINR 估计》每日论文精读与前沿简报全流程：拉取最新 main，调用 --profile em-spectrum config/fetch 并结合网页搜索筛选 3 篇未读高相关论文全文精读（紧扣受限通信多参数自适应比特分配、协同干扰源方位/距离定位与 SINR 估计，剔除纯 ISAC 波束赋形/RIS，尽量 0 篇方法迁移），归档至 profiles/em-spectrum/digests/<today>.md，经 gmail CLI 发送至配置收件箱（若 AGY_UNATTENDED 拦截外发则自动创建草稿），登记 profiles/em-spectrum/state/seen_papers.json 并清理缓存 PDF，最后 commit 并 push 回 main 分支。
     ```
 
 ## 本地快速配置与常用命令
