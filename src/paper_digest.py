@@ -65,20 +65,43 @@ def resolve_today(cfg: dict[str, Any]) -> date:
     return date.today()
 
 
-def load_config(config_path: Path | None = None) -> dict[str, Any]:
-    base_path = config_path or (PROJECT_ROOT / "config.yaml")
+def _env_tag_for_profile(profile_id: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "_", profile_id).strip("_").upper()
+
+
+def load_config(config_path: Path | None = None, profile: str | None = None) -> dict[str, Any]:
+    if config_path is not None:
+        base_path = config_path
+    elif profile and profile.strip() and profile.strip().lower() != "default":
+        base_path = PROJECT_ROOT / "profiles" / profile.strip() / "config.yaml"
+    else:
+        base_path = PROJECT_ROOT / "config.yaml"
+
     cfg = load_yaml(base_path)
+    profile_id = str((cfg.get("profile") or {}).get("id") or (profile or "")).strip()
+    is_named_profile = bool(profile_id and profile_id.lower() != "default")
+    env_tag = _env_tag_for_profile(profile_id) if is_named_profile else ""
 
     local_sources: list[str] = []
     local_cfg: dict[str, Any] = {}
 
-    # Priority for YAML file: explicit DIGEST_LOCAL_CONFIG > repo config.local.yaml > cloud project upload
     candidate_paths: list[Path] = []
-    env_local_path = os.environ.get("DIGEST_LOCAL_CONFIG", "").strip()
-    if env_local_path:
-        candidate_paths.append(Path(env_local_path))
-    candidate_paths.append(base_path.parent / "config.local.yaml")
-    candidate_paths.append(DEFAULT_UPLOAD_LOCAL_CONFIG)
+    if is_named_profile:
+        prof_env_path = os.environ.get(f"DIGEST_{env_tag}_LOCAL_CONFIG", "").strip()
+        if prof_env_path:
+            candidate_paths.append(Path(prof_env_path))
+        env_local_path = os.environ.get("DIGEST_LOCAL_CONFIG", "").strip()
+        if env_local_path:
+            candidate_paths.append(Path(env_local_path))
+        candidate_paths.append(base_path.parent / "config.local.yaml")
+        candidate_paths.append(PROJECT_ROOT / f"config.{profile_id}.local.yaml")
+        candidate_paths.append(DEFAULT_UPLOAD_LOCAL_CONFIG.parent / f"config.{profile_id}.local.yaml")
+    else:
+        env_local_path = os.environ.get("DIGEST_LOCAL_CONFIG", "").strip()
+        if env_local_path:
+            candidate_paths.append(Path(env_local_path))
+        candidate_paths.append(base_path.parent / "config.local.yaml")
+        candidate_paths.append(DEFAULT_UPLOAD_LOCAL_CONFIG)
 
     for cand in candidate_paths:
         if cand.is_file():
@@ -89,15 +112,24 @@ def load_config(config_path: Path | None = None) -> dict[str, Any]:
                 break
 
     email_cfg = dict(local_cfg.get("email") or {})
-    if os.environ.get("DIGEST_RECIPIENT", "").strip():
-        email_cfg["recipient"] = os.environ["DIGEST_RECIPIENT"].strip()
-        local_sources.append("env:DIGEST_RECIPIENT")
-    if os.environ.get("DIGEST_SUBJECT_PREFIX", "").strip():
-        email_cfg["subject_prefix"] = os.environ["DIGEST_SUBJECT_PREFIX"].strip()
-        local_sources.append("env:DIGEST_SUBJECT_PREFIX")
-    if os.environ.get("DIGEST_GMAIL_ACCOUNT", "").strip():
-        email_cfg["gmail_account"] = os.environ["DIGEST_GMAIL_ACCOUNT"].strip()
-        local_sources.append("env:DIGEST_GMAIL_ACCOUNT")
+    if is_named_profile:
+        rec_var = f"DIGEST_{env_tag}_RECIPIENT"
+        sub_var = f"DIGEST_{env_tag}_SUBJECT_PREFIX"
+        acc_var = f"DIGEST_{env_tag}_GMAIL_ACCOUNT"
+    else:
+        rec_var = "DIGEST_RECIPIENT"
+        sub_var = "DIGEST_SUBJECT_PREFIX"
+        acc_var = "DIGEST_GMAIL_ACCOUNT"
+
+    if os.environ.get(rec_var, "").strip():
+        email_cfg["recipient"] = os.environ[rec_var].strip()
+        local_sources.append(f"env:{rec_var}")
+    if os.environ.get(sub_var, "").strip():
+        email_cfg["subject_prefix"] = os.environ[sub_var].strip()
+        local_sources.append(f"env:{sub_var}")
+    if os.environ.get(acc_var, "").strip():
+        email_cfg["gmail_account"] = os.environ[acc_var].strip()
+        local_sources.append(f"env:{acc_var}")
     if email_cfg:
         local_cfg["email"] = email_cfg
 
@@ -107,6 +139,7 @@ def load_config(config_path: Path | None = None) -> dict[str, Any]:
 
     cfg["local"] = local_cfg
     cfg["local_sources"] = local_sources
+    cfg["_config_path"] = str(base_path)
     return cfg
 
 
@@ -209,27 +242,34 @@ def score_candidate(
     score = 0.0
 
     tier1_bonus = float(scoring_cfg.get("tier1_bonus", 14.0))
-    core_ros2_dds_bonus = float(scoring_cfg.get("core_ros2_dds_bonus", 12.0))
+    core_focus_bonus = float(
+        scoring_cfg.get("core_focus_bonus", scoring_cfg.get("core_ros2_dds_bonus", 12.0))
+    )
     tier2_penalty = float(scoring_cfg.get("tier2_penalty", 10.0))
-    missing_sec_penalty = float(scoring_cfg.get("missing_security_signal_penalty", 35.0))
+    missing_signal_penalty = float(
+        scoring_cfg.get(
+            "missing_domain_signal_penalty",
+            scoring_cfg.get("missing_security_signal_penalty", 35.0),
+        )
+    )
     negative_penalty = float(scoring_cfg.get("negative_term_penalty", 18.0))
 
-    # Hard security / vulnerability / fuzzing / repair signal gate (drops non-security robotics/VLA noise)
-    sec_terms = scoring_cfg.get("security_bug_terms", [])
-    has_security_signal = (not sec_terms) or any(t.lower() in haystack for t in sec_terms)
+    # Hard required domain signal gate (drops off-topic pure engineering/vision noise)
+    required_terms = scoring_cfg.get("required_domain_signal_terms") or scoring_cfg.get("security_bug_terms", [])
+    has_required_signal = (not required_terms) or any(t.lower() in haystack for t in required_terms)
 
-    # Tier 1 exact domain match bonus (ROS2/DDS/Embodied/Robotics); heavily demote Tier 2
+    # Tier 1 exact domain match bonus; heavily demote Tier 2
     if paper.tier == "tier1":
-        if has_security_signal:
+        if has_required_signal:
             score += tier1_bonus
-            core_terms = scoring_cfg.get("core_ros2_dds_terms", [])
+            core_terms = scoring_cfg.get("core_focus_terms") or scoring_cfg.get("core_ros2_dds_terms", [])
             if core_terms and any(t.lower() in haystack for t in core_terms):
-                score += core_ros2_dds_bonus
+                score += core_focus_bonus
     elif paper.tier == "tier2":
         score -= tier2_penalty
 
-    if not has_security_signal:
-        score -= missing_sec_penalty
+    if not has_required_signal:
+        score -= missing_signal_penalty
 
     for term in scoring_cfg.get("high_priority_terms", []):
         if term.lower() in haystack:
@@ -409,13 +449,22 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             bucket="core_recent",
             max_results=50,
         )
+        usenix_keywords = top_cfg.get("usenix_keywords") or []
+
+        async def _empty_source() -> tuple[list[PaperCandidate], list[str]]:
+            return [], []
+
         usenix_years = sorted({today.year, top_since.year})
-        usenix_top_task = fetch_usenix_security(
-            client,
-            years=usenix_years,
-            domain_keywords=top_cfg.get("usenix_keywords", []),
-            since_date=top_since,
-            bucket="core_top_venue",
+        usenix_top_task = (
+            fetch_usenix_security(
+                client,
+                years=usenix_years,
+                domain_keywords=usenix_keywords,
+                since_date=top_since,
+                bucket="core_top_venue",
+            )
+            if usenix_keywords
+            else _empty_source()
         )
 
         # 2) Bucket B: Core Recent (last 90 days — Tier 1 sliced from arxiv_tier1_task, Tier 2 tiny fallback)
@@ -557,12 +606,16 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
                 per_query=25,
                 require_top_venue=True,
             )
-            usenix_relax_task = fetch_usenix_security(
-                client,
-                years=list(range(relaxed_since.year, today.year + 1)),
-                domain_keywords=top_cfg.get("usenix_keywords", []),
-                since_date=relaxed_since,
-                bucket="core_top_venue",
+            usenix_relax_task = (
+                fetch_usenix_security(
+                    client,
+                    years=list(range(relaxed_since.year, today.year + 1)),
+                    domain_keywords=usenix_keywords,
+                    since_date=relaxed_since,
+                    bucket="core_top_venue",
+                )
+                if usenix_keywords
+                else _empty_source()
             )
             arxiv_relax_top_task = fetch_arxiv(
                 client,
@@ -945,16 +998,22 @@ def run_record(
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Daily Paper Digest lightweight CLI (v2)")
+    parser = argparse.ArgumentParser(description="Daily Paper Digest lightweight CLI (v2.3)")
     parser.add_argument("--config", type=Path, default=None, help="Optional path to config.yaml")
+    parser.add_argument(
+        "--profile",
+        type=str,
+        default=None,
+        help="Optional named profile under profiles/<name>/config.yaml",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_fetch = sub.add_parser("fetch", help="Fetch and rank unseen candidates into JSON")
     p_fetch.add_argument(
         "--output",
         type=Path,
-        default=PROJECT_ROOT / "cache" / "candidates.json",
-        help="Output JSON path",
+        default=None,
+        help="Output JSON path (defaults to <cache_dir>/candidates.json)",
     )
 
     p_ft = sub.add_parser("fulltext", help="Download PDF/HTML fulltext for selected paper IDs")
@@ -962,14 +1021,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_ft.add_argument(
         "--candidates",
         type=Path,
-        default=PROJECT_ROOT / "cache" / "candidates.json",
-        help="Candidates JSON path",
+        default=None,
+        help="Candidates JSON path (defaults to <cache_dir>/candidates.json)",
     )
     p_ft.add_argument(
         "--out-dir",
         type=Path,
-        default=PROJECT_ROOT / "cache" / "fulltext",
-        help="Directory to store temporary PDF and text files",
+        default=None,
+        help="Directory to store temporary PDF and text files (defaults to <cache_dir>/fulltext)",
     )
 
     p_ver = sub.add_parser("verify", help="Pre-send check: fail if any selected item was already sent")
@@ -991,16 +1050,20 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    cfg = load_config(args.config)
+    cfg = load_config(args.config, profile=args.profile)
+    paths_cfg = cfg.get("paths", {})
+    cache_dir = PROJECT_ROOT / paths_cfg.get("cache_dir", "cache")
 
     if args.command == "fetch":
-        payload = asyncio.run(run_fetch(cfg, args.output))
+        output_path = args.output or (cache_dir / "candidates.json")
+        payload = asyncio.run(run_fetch(cfg, output_path))
         print(
             json.dumps(
                 {
-                    "output": str(args.output),
+                    "output": str(output_path),
                     "counts": payload["counts"],
                     "core_top_venue_window_relaxed": payload["core_top_venue_window_relaxed"],
+                    "core_recent_window_relaxed": payload["core_recent_window_relaxed"],
                     "errors": payload["errors"],
                 },
                 ensure_ascii=False,
@@ -1011,7 +1074,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "fulltext":
         ids = [x.strip() for x in args.paper_ids.split(",") if x.strip()]
-        reports = asyncio.run(run_fulltext(ids, args.candidates, args.out_dir))
+        candidates_path = args.candidates or (cache_dir / "candidates.json")
+        out_dir = args.out_dir or (cache_dir / "fulltext")
+        reports = asyncio.run(run_fulltext(ids, candidates_path, out_dir))
         print(json.dumps({"results": reports}, ensure_ascii=False, indent=2))
         return 0
 
@@ -1038,6 +1103,8 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "today": resolve_today(cfg).isoformat(),
                     "project_root": str(PROJECT_ROOT),
+                    "config_path": cfg.get("_config_path", ""),
+                    "paths": paths_cfg,
                     "profile": cfg.get("profile", {}),
                     "quotas": cfg.get("quotas", {}),
                     "local_sources": cfg.get("local_sources", []),

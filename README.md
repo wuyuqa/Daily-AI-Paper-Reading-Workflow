@@ -14,36 +14,44 @@
 2. **近期高相关论文精读（2 篇）**：优先近 30~60 天高度相关好论文（Tier 1 优先 ROS2/DDS/具身逻辑漏洞挖掘与自动修补，不足时以 Tier 2 标 `【方法迁移】` 补位，坚决排除纯防御架构与水文）。
 3. **具身智能前沿 & 大模型现状简报**：不限于论文，覆盖全网近 1~3 天重磅发布、开源项目与技术趋势（各 2~3 条大白话快讯，过滤融资八卦，同样做去重）。
 
-## Antigravity 云端定时任务（Automations）配置
+## Antigravity 云端定时任务（Automations）配置（支持多 Profile）
 
-仓库已内置云端自动化所需的全部配置：
+仓库已内置云端自动化所需的全部配置，并在 `main` 分支支持多研究方向并行（共用管道、状态与归档完全隔离）：
 - `.agents/environment.json`：每次云端定时任务启动新环境时自动执行 `uv sync --frozen` 安装依赖。
-- `.agents/skills/daily-paper-digest/SKILL.md`：仓库级 Skill，云端 Agent 自动加载完整 6 步工作流。
-- **私密配置解析优先级**（均不写入 Git）：
-  1. 环境变量：`DIGEST_RECIPIENT`、`DIGEST_SUBJECT_PREFIX`、`DIGEST_GMAIL_ACCOUNT`、`OPENALEX_API_KEY`（可在 Antigravity **Project Settings → Environment** 配置）
-  2. 仓库本地 `config.local.yaml`（已被 `.gitignore` 忽略）
-  3. 云端项目上传资源 `/home/antigravity/upload/config.local.yaml`
-
-在 Antigravity 的 **Automations** 面板新建（或发送 `/automation`）并绑定本项目（需挂载本 GitHub 仓库与 Gmail 插件）：
-- **Schedule**：`CRON_TZ=Asia/Shanghai 0 7 * * *`（每天 07:00 北京时间）
-- **Prompt**：
-  ```text
-  请使用仓库自带的 daily-paper-digest 技能（.agents/skills/daily-paper-digest/SKILL.md）完成今日《具身智能逻辑漏洞挖掘FUZZ（ROS2 / DDS）》每日论文精读与前沿简报全流程：拉取最新 main、检索与筛选 3 篇未读高相关论文并全文精读、生成归档至 digests/YYYY-MM-DD.md、经 gmail CLI 发至配置的 Outlook 收件箱（若 AGY_UNATTENDED 拦截则自动创建草稿）、登记 state/seen_papers.json 并清理缓存 PDF，最后 commit 并 push 回 main 分支。
-  ```
+- **默认方向（`default`）**：`《具身智能逻辑漏洞挖掘FUZZ（ROS2 / DDS）》`
+  - 技能：`.agents/skills/daily-paper-digest/SKILL.md`
+  - 归档与状态：`digests/`、`state/seen_papers.json`
+  - 私密配置优先级：`DIGEST_RECIPIENT` 环境变量 → `config.local.yaml` → `/home/antigravity/upload/config.local.yaml`
+  - **Schedule**：`CRON_TZ=Asia/Shanghai 0 7 * * *`（每天 07:00 北京时间）
+  - **Prompt**：
+    ```text
+    请使用仓库自带的 daily-paper-digest 技能（.agents/skills/daily-paper-digest/SKILL.md）完成今日《具身智能逻辑漏洞挖掘FUZZ（ROS2 / DDS）》每日论文精读与前沿简报全流程：拉取最新 main、检索与筛选 3 篇未读高相关论文并全文精读、生成归档至 digests/YYYY-MM-DD.md、经 gmail CLI 发至配置的 Outlook 收件箱（若 AGY_UNATTENDED 拦截则自动创建草稿）、登记 state/seen_papers.json 并清理缓存 PDF，最后 commit 并 push 回 main 分支。
+    ```
+- **第二方向（`--profile em-spectrum`）**：`《基于无人平台的多电磁频谱空间的态势感知与融合》`
+  - 技能：`.agents/skills/em-spectrum-digest/SKILL.md`
+  - 配置、归档与状态：`profiles/em-spectrum/config.yaml`、`profiles/em-spectrum/digests/`、`profiles/em-spectrum/state/seen_papers.json`
+  - 私密配置优先级（与默认方向完全隔离）：`DIGEST_EM_SPECTRUM_RECIPIENT` 环境变量 → `profiles/em-spectrum/config.local.yaml` → `/home/antigravity/upload/config.em-spectrum.local.yaml`
+  - **Schedule**：`CRON_TZ=Asia/Shanghai 30 7 * * *`（每天 07:30 北京时间）
+  - **Prompt**：
+    ```text
+    请使用仓库自带的 em-spectrum-digest 技能（.agents/skills/em-spectrum-digest/SKILL.md）完成今日《基于无人平台的多电磁频谱空间的态势感知与融合》每日论文精读与前沿简报全流程：拉取最新 main，调用 --profile em-spectrum config/fetch 并结合网页搜索筛选 3 篇未读高相关论文全文精读（大白话精炼卡片，尽量 0 篇方法迁移），归档至 profiles/em-spectrum/digests/<today>.md，经 gmail CLI 发送至配置收件箱（若 AGY_UNATTENDED 拦截外发则自动创建草稿），登记 profiles/em-spectrum/state/seen_papers.json 并清理缓存 PDF，最后 commit 并 push 回 main 分支。
+    ```
 
 ## 本地快速配置与常用命令
 
-1. 复制本地配置并填入你的收件邮箱（`config.local.yaml` 已被 `.gitignore` 忽略）：
+1. 复制本地配置并填入你的收件邮箱（`config*.local.yaml` 已被 `.gitignore` 忽略）：
    ```bash
    cp config.local.yaml.example config.local.yaml
    ```
-2. 调整关键词、排除词或顶会清单：编辑 `config.yaml`。
+2. 调整关键词、排除词或顶刊/顶会清单：编辑 `config.yaml` 或 `profiles/em-spectrum/config.yaml`。
 3. 常用命令：
    ```bash
    uv sync --frozen
    uv run pytest -v
    uv run python -m src.paper_digest config
+   uv run python -m src.paper_digest --profile em-spectrum config
    uv run python -m src.paper_digest fetch --output cache/candidates.json
+   uv run python -m src.paper_digest --profile em-spectrum fetch
    uv run python -m src.paper_digest cleanup
    ```
 

@@ -425,4 +425,79 @@ def test_tier1_strict_priority_security_gate_and_tier2_cap() -> None:
     assert all(p.tier == "tier1" for p in merged_no_t2)
 
 
+def test_named_profile_config_isolation_and_domain_signal_gate(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("src.paper_digest.PROJECT_ROOT", tmp_path)
+    upload_dir = tmp_path / "upload"
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    default_upload = upload_dir / "config.local.yaml"
+    default_upload.write_text('email:\n  recipient: "default@outlook.com"\n', encoding="utf-8")
+    em_upload = upload_dir / "config.em-spectrum.local.yaml"
+    em_upload.write_text(
+        'email:\n  recipient: "gf@qq.com"\n  subject_prefix: "[电磁频谱精读]"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("src.paper_digest.DEFAULT_UPLOAD_LOCAL_CONFIG", default_upload)
+
+    prof_dir = tmp_path / "profiles" / "em-spectrum"
+    prof_dir.mkdir(parents=True, exist_ok=True)
+    (prof_dir / "config.yaml").write_text(
+        'profile:\n  id: "em-spectrum"\n  timezone: "Asia/Shanghai"\n',
+        encoding="utf-8",
+    )
+
+    for var in (
+        "DIGEST_LOCAL_CONFIG",
+        "DIGEST_EM_SPECTRUM_LOCAL_CONFIG",
+        "DIGEST_RECIPIENT",
+        "DIGEST_EM_SPECTRUM_RECIPIENT",
+        "DIGEST_EM_SPECTRUM_SUBJECT_PREFIX",
+        "DIGEST_EM_SPECTRUM_GMAIL_ACCOUNT",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    # Setting default DIGEST_RECIPIENT must NOT leak into em-spectrum profile
+    monkeypatch.setenv("DIGEST_RECIPIENT", "default-env@outlook.com")
+    cfg = load_config(profile="em-spectrum")
+    assert cfg["local"]["email"]["recipient"] == "gf@qq.com"
+    assert cfg["local"]["email"]["subject_prefix"] == "[电磁频谱精读]"
+
+    # Profile-scoped env var overrides profile upload config
+    monkeypatch.setenv("DIGEST_EM_SPECTRUM_RECIPIENT", "override@qq.com")
+    cfg2 = load_config(profile="em-spectrum")
+    assert cfg2["local"]["email"]["recipient"] == "override@qq.com"
+
+    # Generic core_focus_terms + required_domain_signal_terms filter off-topic UAV hardware papers
+    scoring_cfg = {
+        "core_focus_terms": ["radio environment map", "spectrum cartography", "situational awareness"],
+        "tier1_target_terms": ["uav", "drone", "radio environment map", "spectrum sensing"],
+        "required_domain_signal_terms": ["spectrum", "radio environment map", "situational awareness", "fusion"],
+        "high_priority_terms": ["uav", "radio environment map", "fusion"],
+        "medium_priority_terms": ["spatio-temporal"],
+        "negative_terms": ["patch antenna", "survey"],
+    }
+    p_em_core = PaperCandidate(
+        id="doi:10.1109/tccn.2026.1",
+        title="Cooperative Multi-UAV Radio Environment Map Construction via Spatio-Temporal Fusion",
+        abstract="UAV swarm spectrum cartography and electromagnetic situational awareness.",
+        is_top_venue=True,
+        published_date="2026-11-15",
+    )
+    p_uav_hw = PaperCandidate(
+        id="doi:10.1109/tap.2026.2",
+        title="Compact Microstrip Patch Antenna Design for UAV Airframes",
+        abstract="High-gain patch antenna fabrication for small drones.",
+        published_date="2026-11-20",
+    )
+    res = merge_and_dedupe(
+        [p_uav_hw, p_em_core],
+        seen_index=build_seen_index({"version": 1, "papers": []}),
+        scoring_cfg=scoring_cfg,
+        limit=10,
+        today=date(2026, 12, 10),
+        tag_tiers=True,
+    )
+    assert [p.id for p in res] == ["doi:10.1109/tccn.2026.1"]
+
+
+
 

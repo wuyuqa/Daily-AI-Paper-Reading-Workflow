@@ -1,0 +1,324 @@
+# Daily Unmanned-Platform Electromagnetic Spectrum Situational Awareness & Fusion Digest (v2.3)
+
+profile:
+  id: "em-spectrum"
+  name: "基于无人平台的多电磁频谱空间的态势感知与融合"
+  timezone: "Asia/Shanghai"
+  language: "zh-CN"
+
+quotas:
+  core_top_venue_deep_read: 1
+  core_recent_deep_read: 2
+  frontier_embodied_news: 3
+  frontier_llm_news: 3
+  candidates_per_bucket: 28
+  # 严格限制 Tier 2（方法迁移）在候选池中的兜底名额；当 Tier 1 充足时直接清零 Tier 2
+  max_tier2_fallback: 3
+  tier1_sufficient_count: 8
+
+# Bucket A: 近 1 年顶刊/顶会（1 篇精读：绝对优先 Tier 1 无人平台电磁频谱态势感知/地图/识别/融合，不足自动放宽至近 2 年深挖 Tier 1）
+core_top_venue:
+  lookback_days: 365
+  relaxed_lookback_days: 730
+  min_tier1_before_relax: 5
+  top_venues:
+    # 通信与认知频谱顶刊/顶会
+    - "IEEE Journal on Selected Areas in Communications"
+    - "JSAC"
+    - "IEEE Transactions on Wireless Communications"
+    - "TWC"
+    - "IEEE Transactions on Communications"
+    - "TCOM"
+    - "IEEE Transactions on Cognitive Communications and Networking"
+    - "TCCN"
+    - "IEEE Transactions on Mobile Computing"
+    - "TMC"
+    - "IEEE Internet of Things Journal"
+    - "IoT-J"
+    - "IEEE Transactions on Vehicular Technology"
+    - "TVT"
+    - "INFOCOM"
+    - "DySPAN"
+    - "Dynamic Spectrum Access Networks"
+    - "MobiCom"
+    - "MobiSys"
+    - "GLOBECOM"
+    - "ICC"
+    # 信号处理 / 航电雷达 / 电磁感知顶刊/顶会
+    - "IEEE Transactions on Signal Processing"
+    - "TSP"
+    - "IEEE Transactions on Aerospace and Electronic Systems"
+    - "TAES"
+    - "IEEE Journal of Selected Topics in Signal Processing"
+    - "JSTSP"
+    - "IEEE Transactions on Signal and Information Processing over Networks"
+    - "TSIPN"
+    - "IEEE Transactions on Geoscience and Remote Sensing"
+    - "TGRS"
+    - "ICASSP"
+    - "IEEE Radar Conference"
+    - "RadarConf"
+    # 多源信息融合与无人平台顶刊/顶会
+    - "Information Fusion"
+    - "International Conference on Information Fusion"
+    - "FUSION"
+    - "IEEE Transactions on Robotics"
+    - "TRO"
+    - "ICRA"
+    - "International Conference on Robotics and Automation"
+    - "IROS"
+    - "Intelligent Robots and Systems"
+    - "IEEE Robotics and Automation Letters"
+    - "RA-L"
+  # Tier 1: 直接面向无人平台 + 多电磁频谱态势感知、地图、辐射源定位、信号识别与多源融合
+  tier1_queries:
+    - "UAV \"radio environment map\" OR \"spectrum cartography\" OR \"cooperative spectrum sensing\" OR \"electromagnetic situational awareness\""
+    - "UAV OR drone OR swarm \"emitter localization\" OR \"RF localization\" OR \"spectrum monitoring\" OR \"electromagnetic spectrum\" fusion"
+    - "UAV OR unmanned \"modulation recognition\" OR \"modulation classification\" OR \"specific emitter identification\" OR \"jamming detection\""
+    - "UAV OR drone \"integrated sensing and communication\" OR ISAC \"spectrum sensing\" OR \"multi-sensor fusion\" OR \"situational awareness\""
+    - "multi-UAV OR \"unmanned aerial\" \"spectrum fusion\" OR \"RF sensing\" OR \"interference detection\" OR \"cognitive radio\""
+  # Tier 2: 仅作为极端稀缺时的应急兜底（非无人平台的频谱地图/多源融合/信号识别顶刊方法）
+  tier2_queries:
+    - "\"radio environment map\" OR \"spectrum cartography\" OR \"wideband spectrum sensing\" fusion"
+    - "\"specific emitter identification\" OR \"automatic modulation recognition\" OR \"jamming detection\" deep learning"
+  crossref_queries:
+    - "UAV radio environment map spectrum cartography cooperative spectrum sensing"
+    - "UAV drone swarm emitter localization RF sensing electromagnetic situational awareness"
+    - "UAV unmanned modulation recognition specific emitter identification jamming detection"
+    - "UAV integrated sensing communication ISAC multi-sensor fusion spectrum"
+    - "multi-domain electromagnetic spectrum fusion cognitive radio unmanned"
+    - "radio environment map spectrum situational awareness information fusion"
+  # 非网络安全方向，显式置空跳过 USENIX Security 抓取
+  usenix_keywords: []
+
+# Bucket B: 近期最新高质论文（2 篇精读：绝对优先近 30~90 天 Tier 1；不足自动放宽至 180 天深挖 Tier 1）
+core_recent:
+  lookback_days: 90
+  relaxed_lookback_days: 180
+  min_tier1_before_relax: 6
+  preferred_recent_days: 30
+  arxiv_categories:
+    - "eess.SP"
+    - "cs.NI"
+    - "cs.RO"
+    - "cs.LG"
+    - "cs.SY"
+  # 保持短查询防 arXiv 超时，精准覆盖三类主攻子方向
+  tier1_arxiv_queries:
+    - "(abs:UAV OR abs:drone OR abs:unmanned OR abs:swarm) AND (abs:\"radio environment map\" OR abs:\"spectrum cartography\" OR abs:\"spectrum sensing\" OR abs:\"electromagnetic\" OR abs:\"situational awareness\")"
+    - "(abs:UAV OR abs:drone OR abs:unmanned OR abs:swarm) AND (abs:\"emitter localization\" OR abs:\"RF sensing\" OR abs:\"modulation recognition\" OR abs:\"modulation classification\" OR abs:\"jamming detection\" OR abs:\"ISAC\")"
+    - "(abs:\"radio environment map\" OR abs:\"spectrum cartography\" OR abs:\"electromagnetic spectrum\" OR abs:\"specific emitter\") AND (abs:fusion OR abs:cooperative OR abs:sensing OR abs:localization OR abs:awareness)"
+  # 极少数情况下的应急兜底
+  tier2_arxiv_queries:
+    - "(ti:\"spectrum sensing\" OR ti:\"radio environment map\" OR ti:\"modulation recognition\" OR ti:\"emitter identification\") AND (fusion OR wideband OR jamming OR cognitive)"
+  tier1_openalex_queries:
+    - "UAV radio environment map OR spectrum cartography OR cooperative spectrum sensing"
+    - "UAV emitter localization OR RF sensing OR jamming detection OR UAV ISAC fusion"
+    - "electromagnetic situational awareness OR multi-domain spectrum fusion unmanned"
+  tier2_openalex_queries:
+    - "wideband spectrum sensing OR specific emitter identification OR radio environment map fusion"
+
+# Bucket C: 末尾简报信号源（无人平台与电磁/通感前沿 + AI 与大模型现状，再配合网页搜索补全近 1~3 天全网动态）
+frontier_briefing:
+  lookback_days: 7
+  hf_min_upvotes: 15
+  embodied_keywords:
+    - "uav"
+    - "drone"
+    - "swarm"
+    - "spectrum"
+    - "isac"
+    - "6g"
+    - "wireless"
+    - "radar"
+    - "rf"
+    - "sdr"
+    - "gnu radio"
+    - "sensing"
+    - "sensor fusion"
+    - "autonomous"
+  llm_keywords:
+    - "llm"
+    - "foundation model"
+    - "multimodal"
+    - "time series"
+    - "scientific ai"
+    - "reasoning model"
+    - "agentic"
+    - "openai"
+    - "anthropic"
+    - "claude"
+    - "gemini"
+    - "deepseek"
+    - "qwen"
+  hn_queries:
+    - "SDR radio"
+    - "drone swarm"
+    - "wireless spectrum"
+    - "LLM"
+    - "AI agent"
+  github_queries:
+    - "software defined radio"
+    - "spectrum sensing"
+    - "uav swarm"
+    - "llm agent"
+
+# 相关性加权词表（无人平台 + 电磁频谱态势感知/地图/辐射源/融合 最高权 + 硬信号门槛 + 压低 Tier 2 + 排除纯硬件电路/纯信道编码/综述）
+scoring:
+  # 主攻核心直击词（叠加额外高额加分，确保 REM / 态势感知 / 辐射源定位 / 多源频谱融合 / UAV ISAC 稳居榜首）
+  core_focus_terms:
+    - "radio environment map"
+    - "spectrum cartography"
+    - "electromagnetic spectrum"
+    - "spectrum situational awareness"
+    - "electromagnetic situational awareness"
+    - "situational awareness"
+    - "cooperative spectrum sensing"
+    - "wideband spectrum sensing"
+    - "spectrum sensing"
+    - "emitter localization"
+    - "specific emitter identification"
+    - "modulation recognition"
+    - "modulation classification"
+    - "multi-domain fusion"
+    - "multi-source fusion"
+    - "spectrum fusion"
+    - "rf sensing"
+    - "jamming detection"
+    - "interference detection"
+    - "integrated sensing and communication"
+    - "isac"
+    - "cognitive radio"
+  # 域内 Tier 1 目标词（无人平台 + 电磁频谱/射频感知/多源融合）
+  tier1_target_terms:
+    - "uav"
+    - "unmanned aerial"
+    - "drone"
+    - "swarm"
+    - "unmanned surface"
+    - "usv"
+    - "ugv"
+    - "unmanned platform"
+    - "unmanned vehicle"
+    - "radio environment map"
+    - "spectrum cartography"
+    - "electromagnetic spectrum"
+    - "electromagnetic situational"
+    - "cooperative spectrum sensing"
+    - "emitter localization"
+    - "specific emitter"
+    - "rf sensing"
+    - "cognitive radio"
+    - "isac"
+    - "integrated sensing and communication"
+  # 电磁频谱态势感知与融合硬信号门槛（一条未命中视为非频谱/非态势纯机械或视觉控制噪声并重罚剔除）
+  required_domain_signal_terms:
+    - "spectrum"
+    - "electromagnetic"
+    - "radio environment map"
+    - "cartography"
+    - "emitter"
+    - "modulation"
+    - "radio frequency"
+    - "rf sensing"
+    - "rf signal"
+    - "isac"
+    - "integrated sensing"
+    - "cognitive radio"
+    - "jamming"
+    - "interference"
+    - "situational awareness"
+    - "multi-sensor fusion"
+    - "multi-source fusion"
+    - "information fusion"
+    - "sensor fusion"
+    - "data fusion"
+    - "doa"
+    - "tdoa"
+    - "aoa"
+    - "radar sensing"
+    - "waveform recognition"
+    - "signal classification"
+    - "signal recognition"
+    - "signal detection"
+  high_priority_terms:
+    - "uav"
+    - "drone"
+    - "swarm"
+    - "radio environment map"
+    - "spectrum cartography"
+    - "cooperative spectrum sensing"
+    - "electromagnetic spectrum"
+    - "situational awareness"
+    - "emitter localization"
+    - "specific emitter identification"
+    - "modulation recognition"
+    - "modulation classification"
+    - "jamming detection"
+    - "interference detection"
+    - "multi-source fusion"
+    - "multi-sensor fusion"
+    - "information fusion"
+    - "integrated sensing and communication"
+    - "isac"
+    - "cognitive radio"
+  medium_priority_terms:
+    - "spectrum sensing"
+    - "rf sensing"
+    - "wideband"
+    - "tdoa"
+    - "aoa"
+    - "doa"
+    - "radar"
+    - "gnn"
+    - "graph neural"
+    - "federated"
+    - "spatio-temporal"
+    - "tensor completion"
+    - "anomaly detection"
+    - "trajectory"
+  tier1_bonus: 14.0
+  core_focus_bonus: 12.0
+  tier2_penalty: 10.0
+  missing_domain_signal_penalty: 35.0
+  negative_term_penalty: 18.0
+  negative_terms:
+    # 综述与无关医学/农林噪声
+    - "survey"
+    - "a review of"
+    - "systematic review"
+    - "literature review"
+    - "bibliometric"
+    - "tutorial"
+    - "drug delivery"
+    - "medical"
+    - "clinical"
+    - "dentistry"
+    - "agriculture"
+    - "crop"
+    # 纯射频硬件/天线/电路器件设计（非态势感知与融合算法）
+    - "patch antenna"
+    - "microstrip antenna"
+    - "metamaterial"
+    - "metasurface fabrication"
+    - "cmos"
+    - "power amplifier"
+    - "low-noise amplifier"
+    - "low noise amplifier"
+    - "waveguide"
+    - "printed circuit"
+    # 纯底层信道编码（无感知/态势融合）
+    - "polar code"
+    - "ldpc code"
+    - "turbo code"
+    - "channel coding"
+
+undermind:
+  enabled: true
+  mcp_url: "https://mcp.undermind.ai/mcp"
+  note: "若当前会话已连接 Undermind MCP，可在筛选主攻论文时调用做引文链补漏；未连接时直接使用免费底座候选。"
+
+paths:
+  state_file: "profiles/em-spectrum/state/seen_papers.json"
+  cache_dir: "profiles/em-spectrum/cache"
+  digests_dir: "profiles/em-spectrum/digests"

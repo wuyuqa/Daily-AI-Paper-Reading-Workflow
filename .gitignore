@@ -1,9 +1,12 @@
 # Local secrets & recipient config
 config.local.yaml
+config.*.local.yaml
+profiles/*/config.local.yaml
 .env
 
 # Runtime cache & temporary downloads
 cache/
+profiles/*/cache/
 .venv/
 __pycache__/
 *.pyc
