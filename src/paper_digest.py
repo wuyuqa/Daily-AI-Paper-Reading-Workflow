@@ -208,9 +208,28 @@ def score_candidate(
     haystack = f"{paper.title} {paper.abstract} {paper.venue}".lower()
     score = 0.0
 
-    # Tier 1 exact domain match bonus (ROS2/DDS/Embodied/Robotics)
+    tier1_bonus = float(scoring_cfg.get("tier1_bonus", 14.0))
+    core_ros2_dds_bonus = float(scoring_cfg.get("core_ros2_dds_bonus", 12.0))
+    tier2_penalty = float(scoring_cfg.get("tier2_penalty", 10.0))
+    missing_sec_penalty = float(scoring_cfg.get("missing_security_signal_penalty", 35.0))
+    negative_penalty = float(scoring_cfg.get("negative_term_penalty", 18.0))
+
+    # Hard security / vulnerability / fuzzing / repair signal gate (drops non-security robotics/VLA noise)
+    sec_terms = scoring_cfg.get("security_bug_terms", [])
+    has_security_signal = (not sec_terms) or any(t.lower() in haystack for t in sec_terms)
+
+    # Tier 1 exact domain match bonus (ROS2/DDS/Embodied/Robotics); heavily demote Tier 2
     if paper.tier == "tier1":
-        score += 14.0
+        if has_security_signal:
+            score += tier1_bonus
+            core_terms = scoring_cfg.get("core_ros2_dds_terms", [])
+            if core_terms and any(t.lower() in haystack for t in core_terms):
+                score += core_ros2_dds_bonus
+    elif paper.tier == "tier2":
+        score -= tier2_penalty
+
+    if not has_security_signal:
+        score -= missing_sec_penalty
 
     for term in scoring_cfg.get("high_priority_terms", []):
         if term.lower() in haystack:
@@ -220,7 +239,7 @@ def score_candidate(
             score += 1.5
     for term in scoring_cfg.get("negative_terms", []):
         if term.lower() in haystack:
-            score -= 15.0
+            score -= negative_penalty
 
     if paper.is_top_venue:
         score += 5.0
@@ -258,6 +277,8 @@ def merge_and_dedupe(
     limit: int,
     today: date | None = None,
     tag_tiers: bool = True,
+    max_tier2_fallback: int | None = None,
+    tier1_sufficient_count: int = 8,
 ) -> list[PaperCandidate]:
     by_key: dict[str, PaperCandidate] = {}
 
@@ -297,8 +318,22 @@ def merge_and_dedupe(
             p.tier = classify_tier(p, scoring_cfg)
         p.score = score_candidate(p, scoring_cfg, today=today)
 
-    # Sort Tier 1 before Tier 2 when scores are competitive, while still dropping heavily negative pure-defense papers
+    # Drop heavily negative pure-defense / non-security papers
     merged = [p for p in merged if p.score > -2.0]
+    if tag_tiers:
+        # Strictly sort all Tier 1 candidates ahead of any Tier 2 method-transfer fallback
+        merged.sort(
+            key=lambda x: (1 if x.tier == "tier1" else 0, x.score, x.upvotes, x.citations, x.published_date),
+            reverse=True,
+        )
+        if max_tier2_fallback is not None:
+            tier1_items = [p for p in merged if p.tier == "tier1"]
+            tier2_items = [p for p in merged if p.tier != "tier1" and p.score >= 2.0]
+            tier2_cap = 0 if len(tier1_items) >= tier1_sufficient_count else max_tier2_fallback
+            combined = tier1_items[:limit] + tier2_items[:tier2_cap]
+            return combined[:limit]
+        return merged[:limit]
+
     merged.sort(key=lambda x: (x.score, x.upvotes, x.citations, x.published_date), reverse=True)
     return merged[:limit]
 
@@ -312,19 +347,28 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
 
     quotas = cfg.get("quotas", {})
     per_bucket = int(quotas.get("candidates_per_bucket", 28))
+    max_tier2_fallback = int(quotas.get("max_tier2_fallback", 3))
+    tier1_sufficient = int(quotas.get("tier1_sufficient_count", 8))
     scoring_cfg = cfg.get("scoring", {})
 
     top_cfg = cfg.get("core_top_venue", {})
     top_venues = top_cfg.get("top_venues", [])
     top_days = int(top_cfg.get("lookback_days", 365))
     relaxed_days = int(top_cfg.get("relaxed_lookback_days", 730))
-    min_before_relax = int(top_cfg.get("min_candidates_before_relax", 4))
-    top_queries = top_cfg.get("tier1_queries", []) + top_cfg.get("tier2_queries", [])
+    min_tier1_top_relax = int(
+        top_cfg.get("min_tier1_before_relax", top_cfg.get("min_candidates_before_relax", 5))
+    )
+    top_tier1_queries = top_cfg.get("tier1_queries", [])
+    top_queries = top_tier1_queries + top_cfg.get("tier2_queries", [])
 
     rec_cfg = cfg.get("core_recent", {})
     rec_days = int(rec_cfg.get("lookback_days", 90))
-    rec_arxiv_queries = rec_cfg.get("tier1_arxiv_queries", []) + rec_cfg.get("tier2_arxiv_queries", [])
-    rec_oa_queries = rec_cfg.get("tier1_openalex_queries", []) + rec_cfg.get("tier2_openalex_queries", [])
+    rec_relaxed_days = int(rec_cfg.get("relaxed_lookback_days", 180))
+    min_tier1_rec_relax = int(rec_cfg.get("min_tier1_before_relax", 6))
+    rec_tier1_arxiv_queries = rec_cfg.get("tier1_arxiv_queries", [])
+    rec_tier2_arxiv_queries = rec_cfg.get("tier2_arxiv_queries", [])
+    rec_tier1_oa_queries = rec_cfg.get("tier1_openalex_queries", [])
+    rec_oa_queries = rec_tier1_oa_queries + rec_cfg.get("tier2_openalex_queries", [])
 
     fb_cfg = cfg.get("frontier_briefing", {})
     fb_days = int(fb_cfg.get("lookback_days", 7))
@@ -335,7 +379,7 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
     oa_api_key = str(((cfg.get("local") or {}).get("openalex_api_key") or "")).strip()
 
     async with httpx.AsyncClient(headers=headers, follow_redirects=True) as client:
-        # 1) Bucket A: Core Top Venue (near 1 year — Tier 1 + Tier 2)
+        # 1) Bucket A: Core Top Venue (near 1 year — Tier 1 heavily prioritized)
         top_since = today - timedelta(days=top_days)
         oa_top_task = fetch_openalex(
             client,
@@ -353,16 +397,17 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             since_date=top_since,
             bucket="core_top_venue",
             top_venues=top_venues,
-            per_query=20,
+            per_query=25,
             require_top_venue=True,
         )
-        arxiv_top_scan_task = fetch_arxiv(
+        # Single Tier 1 arXiv fetch over top_since (1y) reused for both top-venue promotion and recent bucket slicing
+        arxiv_tier1_task = fetch_arxiv(
             client,
-            rec_arxiv_queries,
+            rec_tier1_arxiv_queries,
             categories=rec_cfg.get("arxiv_categories", []),
             since_date=top_since,
-            bucket="core_top_venue",
-            max_results=30,
+            bucket="core_recent",
+            max_results=50,
         )
         usenix_years = sorted({today.year, top_since.year})
         usenix_top_task = fetch_usenix_security(
@@ -373,15 +418,15 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             bucket="core_top_venue",
         )
 
-        # 2) Bucket B: Core Recent (last 90 days — Tier 1 + Tier 2)
+        # 2) Bucket B: Core Recent (last 90 days — Tier 1 sliced from arxiv_tier1_task, Tier 2 tiny fallback)
         rec_since = today - timedelta(days=rec_days)
-        arxiv_rec_task = fetch_arxiv(
+        arxiv_rec_t2_task = fetch_arxiv(
             client,
-            rec_arxiv_queries,
+            rec_tier2_arxiv_queries,
             categories=rec_cfg.get("arxiv_categories", []),
             since_date=rec_since,
             bucket="core_recent",
-            max_results=25,
+            max_results=10,
         )
         oa_rec_task = fetch_openalex(
             client,
@@ -423,9 +468,9 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
         (
             (oa_top, err1),
             (cr_top, err2),
-            (arxiv_top_raw, err_at),
+            (arxiv_tier1_1y, err_at),
             (usenix_top, err_usx),
-            (arxiv_rec, err3),
+            (arxiv_rec_t2, err3b),
             (oa_rec, err4),
             (hn_sig, err_hn),
             (gh_sig, err_gh),
@@ -433,32 +478,49 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
         ) = await asyncio.gather(
             oa_top_task,
             cr_top_task,
-            arxiv_top_scan_task,
+            arxiv_tier1_task,
             usenix_top_task,
-            arxiv_rec_task,
+            arxiv_rec_t2_task,
             oa_rec_task,
             hn_task,
             gh_task,
             hf_task,
         )
-        errors.extend(err1 + err2 + err_at + err_usx + err3 + err4 + err_hn + err_gh + err_hf)
 
-        promoted_top: list[PaperCandidate] = []
-        for p in arxiv_top_raw + arxiv_rec:
-            comment = str((p.extra or {}).get("comment", ""))
-            comment_lower = comment.lower()
-            if (
-                comment
-                and "submitted to" not in comment_lower
-                and "under review" not in comment_lower
-                and "workshop" not in comment_lower
-                and match_top_venue(comment, top_venues)
-            ):
-                p_copy = PaperCandidate(**p.to_dict())
-                p_copy.bucket = "core_top_venue"
-                p_copy.is_top_venue = True
-                p_copy.venue = f"{p.venue} [{comment[:90]}]"
-                promoted_top.append(p_copy)
+        def _filter_since(papers: list[PaperCandidate], cutoff: date) -> list[PaperCandidate]:
+            out: list[PaperCandidate] = []
+            for p in papers:
+                try:
+                    if p.published_date and date.fromisoformat(p.published_date[:10]) >= cutoff:
+                        out.append(p)
+                except ValueError:
+                    out.append(p)
+            return out
+
+        arxiv_rec_t1 = _filter_since(arxiv_tier1_1y, rec_since)
+        arxiv_rec = arxiv_rec_t1 + arxiv_rec_t2
+        errors.extend(err1 + err2 + err_at + err_usx + err3b + err4 + err_hn + err_gh + err_hf)
+
+        def _extract_promoted_top(papers: list[PaperCandidate]) -> list[PaperCandidate]:
+            promoted: list[PaperCandidate] = []
+            for p in papers:
+                comment = str((p.extra or {}).get("comment", ""))
+                comment_lower = comment.lower()
+                if (
+                    comment
+                    and "submitted to" not in comment_lower
+                    and "under review" not in comment_lower
+                    and "workshop" not in comment_lower
+                    and match_top_venue(comment, top_venues)
+                ):
+                    p_copy = PaperCandidate(**p.to_dict())
+                    p_copy.bucket = "core_top_venue"
+                    p_copy.is_top_venue = True
+                    p_copy.venue = f"{p.venue} [{comment[:90]}]"
+                    promoted.append(p_copy)
+            return promoted
+
+        promoted_top = _extract_promoted_top(arxiv_tier1_1y)
 
         top_candidates = merge_and_dedupe(
             oa_top + cr_top + usenix_top + promoted_top,
@@ -467,15 +529,18 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             limit=per_bucket,
             today=today,
             tag_tiers=True,
+            max_tier2_fallback=max_tier2_fallback,
+            tier1_sufficient_count=tier1_sufficient,
         )
 
+        # Relax Bucket A based on Tier 1 count (not total count!) so we dig into 2-year Tier 1 before using Tier 2
         window_relaxed = False
-        if len(top_candidates) < min_before_relax:
+        if sum(1 for p in top_candidates if p.tier == "tier1") < min_tier1_top_relax:
             window_relaxed = True
             relaxed_since = today - timedelta(days=relaxed_days)
-            oa_relax, err_r1 = await fetch_openalex(
+            oa_relax_task = fetch_openalex(
                 client,
-                top_queries,
+                top_tier1_queries,
                 since_date=relaxed_since,
                 bucket="core_top_venue",
                 top_venues=top_venues,
@@ -483,40 +548,92 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
                 require_top_venue=True,
                 api_key=oa_api_key,
             )
-            cr_relax, err_r2 = await fetch_crossref(
+            cr_relax_task = fetch_crossref(
                 client,
                 top_cfg.get("crossref_queries", []),
                 since_date=relaxed_since,
                 bucket="core_top_venue",
                 top_venues=top_venues,
-                per_query=20,
+                per_query=25,
                 require_top_venue=True,
             )
-            usenix_relax, err_r3 = await fetch_usenix_security(
+            usenix_relax_task = fetch_usenix_security(
                 client,
                 years=list(range(relaxed_since.year, today.year + 1)),
                 domain_keywords=top_cfg.get("usenix_keywords", []),
                 since_date=relaxed_since,
                 bucket="core_top_venue",
             )
-            errors.extend(err_r1 + err_r2 + err_r3)
+            arxiv_relax_top_task = fetch_arxiv(
+                client,
+                rec_tier1_arxiv_queries,
+                categories=rec_cfg.get("arxiv_categories", []),
+                since_date=relaxed_since,
+                bucket="core_top_venue",
+                max_results=40,
+            )
+            (
+                (oa_relax, err_r1),
+                (cr_relax, err_r2),
+                (usenix_relax, err_r3),
+                (arxiv_relax_top, err_r4),
+            ) = await asyncio.gather(
+                oa_relax_task,
+                cr_relax_task,
+                usenix_relax_task,
+                arxiv_relax_top_task,
+            )
+            errors.extend(err_r1 + err_r2 + err_r3 + err_r4)
+            promoted_relax = _extract_promoted_top(arxiv_relax_top)
             top_candidates = merge_and_dedupe(
-                oa_top + cr_top + usenix_top + promoted_top + oa_relax + cr_relax + usenix_relax,
+                oa_top + cr_top + usenix_top + promoted_top + oa_relax + cr_relax + usenix_relax + promoted_relax,
                 seen_index=seen_index,
                 scoring_cfg=scoring_cfg,
                 limit=per_bucket,
                 today=today,
                 tag_tiers=True,
+                max_tier2_fallback=max_tier2_fallback,
+                tier1_sufficient_count=tier1_sufficient,
             )
 
-    recent_candidates = merge_and_dedupe(
-        arxiv_rec + oa_rec,
-        seen_index=seen_index,
-        scoring_cfg=scoring_cfg,
-        limit=per_bucket,
-        today=today,
-        tag_tiers=True,
-    )
+        recent_candidates = merge_and_dedupe(
+            arxiv_rec + oa_rec,
+            seen_index=seen_index,
+            scoring_cfg=scoring_cfg,
+            limit=per_bucket,
+            today=today,
+            tag_tiers=True,
+            max_tier2_fallback=max_tier2_fallback,
+            tier1_sufficient_count=tier1_sufficient,
+        )
+
+        # Relax Bucket B (Tier 1 only) to 180 days if recent 90-day Tier 1 pool is thin
+        recent_window_relaxed = False
+        if sum(1 for p in recent_candidates if p.tier == "tier1") < min_tier1_rec_relax:
+            recent_window_relaxed = True
+            rec_relaxed_since = today - timedelta(days=rec_relaxed_days)
+            arxiv_rec_relax = _filter_since(arxiv_tier1_1y, rec_relaxed_since)
+            oa_rec_relax, err_rr2 = await fetch_openalex(
+                client,
+                rec_tier1_oa_queries,
+                since_date=rec_relaxed_since,
+                bucket="core_recent",
+                top_venues=top_venues,
+                per_query=20,
+                require_top_venue=False,
+                api_key=oa_api_key,
+            )
+            errors.extend(err_rr2)
+            recent_candidates = merge_and_dedupe(
+                arxiv_rec + oa_rec + arxiv_rec_relax + oa_rec_relax,
+                seen_index=seen_index,
+                scoring_cfg=scoring_cfg,
+                limit=per_bucket,
+                today=today,
+                tag_tiers=True,
+                max_tier2_fallback=max_tier2_fallback,
+                tier1_sufficient_count=tier1_sufficient,
+            )
 
     fb_scoring = {
         "high_priority_terms": fb_keywords,
@@ -533,6 +650,7 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
         "date": today.isoformat(),
         "seen_count": len(seen_state.get("papers", [])),
         "core_top_venue_window_relaxed": window_relaxed,
+        "core_recent_window_relaxed": recent_window_relaxed,
         "counts": {
             "core_top_venue": len(top_candidates),
             "core_top_venue_tier1": sum(1 for p in top_candidates if p.tier == "tier1"),

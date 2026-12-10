@@ -396,11 +396,11 @@ async def fetch_arxiv(
             f"&sortBy=submittedDate&sortOrder=descending&max_results={max_results}"
         )
         try:
-            resp = await client.get(url, timeout=25.0)
+            resp = await client.get(url, timeout=35.0)
             resp.raise_for_status()
             root = ET.fromstring(resp.text)
         except Exception as exc:
-            errors.append(f"arxiv({q[:32]}): {exc}")
+            errors.append(f"arxiv({q[:32]}): {type(exc).__name__}: {exc}")
             return
 
         for entry in root.findall("atom:entry", ARXIV_NS):
@@ -472,7 +472,7 @@ async def fetch_arxiv(
 
     for idx, q in enumerate(queries):
         if idx > 0:
-            await asyncio.sleep(0.4)
+            await asyncio.sleep(0.8)
         await _one(q)
     return results, errors
 

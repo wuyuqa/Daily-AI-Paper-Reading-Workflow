@@ -1,6 +1,6 @@
 # Daily AI & Embodied Security Paper Reading Workflow
 
-面向 **《具身智能逻辑漏洞挖掘（ROS2 / DDS）》与漏洞自动修补** 的极简每日精读与前沿动态定时推送系统（v2.2，支持 **Antigravity 云端 Automations** 与本地双模式）。
+面向 **《具身智能逻辑漏洞挖掘FUZZ（ROS2 / DDS）》与漏洞自动修补** 的极简每日精读与前沿动态定时推送系统（v2.2，支持 **Antigravity 云端 Automations** 与本地双模式）。
 
 ## 设计理念
 
@@ -28,7 +28,7 @@
 - **Schedule**：`CRON_TZ=Asia/Shanghai 0 7 * * *`（每天 07:00 北京时间）
 - **Prompt**：
   ```text
-  请使用仓库自带的 daily-paper-digest 技能（.agents/skills/daily-paper-digest/SKILL.md）完成今日《具身智能逻辑漏洞挖掘（ROS2 / DDS）》每日论文精读与前沿简报全流程：拉取最新 main、检索与筛选 3 篇未读高相关论文并全文精读、生成归档至 digests/YYYY-MM-DD.md、经 gmail CLI 发至配置的 Outlook 收件箱（若 AGY_UNATTENDED 拦截则自动创建草稿）、登记 state/seen_papers.json 并清理缓存 PDF，最后 commit 并 push 回 main 分支。
+  请使用仓库自带的 daily-paper-digest 技能（.agents/skills/daily-paper-digest/SKILL.md）完成今日《具身智能逻辑漏洞挖掘FUZZ（ROS2 / DDS）》每日论文精读与前沿简报全流程：拉取最新 main、检索与筛选 3 篇未读高相关论文并全文精读、生成归档至 digests/YYYY-MM-DD.md、经 gmail CLI 发至配置的 Outlook 收件箱（若 AGY_UNATTENDED 拦截则自动创建草稿）、登记 state/seen_papers.json 并清理缓存 PDF，最后 commit 并 push 回 main 分支。
   ```
 
 ## 本地快速配置与常用命令

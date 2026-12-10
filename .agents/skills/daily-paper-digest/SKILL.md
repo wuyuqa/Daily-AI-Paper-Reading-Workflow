@@ -5,7 +5,7 @@ description: Run the daily Embodied AI / ROS2 / DDS logic vulnerability mining &
 
 # Daily Paper Digest Skill (v2.2 — Cloud & Local Ready)
 
-执行面向 **《具身智能逻辑漏洞挖掘（ROS2 / DDS）》与漏洞自动修补** 的每日精读定时任务（每天 07:00 `Asia/Shanghai`）。
+执行面向 **《具身智能逻辑漏洞挖掘FUZZ（ROS2 / DDS）》与漏洞自动修补** 的每日精读定时任务（每天 07:00 `Asia/Shanghai`）。
 
 所有命令均在仓库根目录（包含 `pyproject.toml` 和 `config.yaml` 的目录）下通过 `uv run python` 运行，**严禁硬编码个人本地路径**。
 
@@ -36,19 +36,26 @@ description: Run the daily Embodied AI / ROS2 / DDS logic vulnerability mining &
 
 ---
 
-## Step 2：3 篇高相关好论文精准筛选
+## Step 2：3 篇高相关好论文精准筛选（主攻方向绝对优先，尽量 0 篇【方法迁移】）
 
-**固定为 3 篇全文精读（无速览）**，互相不重复且从未发过，**高度相关且近期的好论文永远排最前**：
+**固定为 3 篇全文精读（无速览）**，互相不重复且从未发过，**高度相关（ROS2 / DDS / 具身 / 机器人漏洞挖掘与修补）永远绝对优先**：
 
-- **第 1 篇（近 1 年顶会，`role: "core_top_venue"`）**：从 `buckets.core_top_venue` 挑选最契合方向的近 1 年顶会主会论文（若 `core_top_venue_window_relaxed` 为 `true` 简短注明放宽至近 2 年）。
-- **第 2~3 篇（近期好论文，`role: "core_recent"`）**：从 `buckets.core_recent` 挑选 **2 篇**近期（优先近 30~60 天）、高度相关且质量过硬（有真实系统目标、实证结果/真漏洞或开源代码）的论文，严拒水文。
+- **第 1 篇（近 1 年顶会，`role: "core_top_venue"`）**：从 `buckets.core_top_venue` 挑选最契合主攻方向的 `tier1` 顶会主会论文（若 `core_top_venue_window_relaxed` 为 `true` 简短注明放宽至近 2 年）。
+- **第 2~3 篇（近期好论文，`role: "core_recent"`）**：从 `buckets.core_recent` 挑选 **2 篇**近期（优先近 30~90 天，若 `core_recent_window_relaxed` 为 `true` 则已自动放宽至近 180 天）、与主攻方向**高度相关且质量过硬**（有真实系统目标、实证结果/真漏洞或开源代码）的 `tier1` 论文，严拒水文。
 
-### 相关性与攻防红线（严格执行）
-- **Tier 1（永远最优先，`tier: "tier1"`）**：直接面向 **ROS2 / DDS / RTPS 协议与中间件、具身智能/机器人/自动驾驶软件栈（Nav2 / MoveIt2 / Autoware / Isaac Sim / PX4 / ArduPilot 等）** 的**逻辑漏洞挖掘、Fuzzing、动静态分析、LLM 辅助找洞**，以及**漏洞自动修补 / 补丁验证方案**（允许少量高价值攻击面实证测量）。
-- **Tier 2（仅当 Tier 1 当日未读不足 3 篇时补位，`tier: "tier2"`）**：安全/软工顶会中的**协议状态机 Fuzzing、通用逻辑漏洞挖掘、LLM 找洞与自动修补**等可直接迁移的方法论，**标题前必须加 `【方法迁移】`**，并讲清怎么搬到 ROS2/DDS/具身场景。
-- **坚决排除**：
-  - ❌ 纯防御架构 / 隔离沙箱 / TEE / 入侵检测（可用漏洞修补方案替代，不要纯防御架构）
-  - ❌ 物理信号欺骗（声波/电磁/激光/GPS）、纯文本越狱水文、Survey/SoK 综述、非安全普通工程
+### 相关性分级与严控【方法迁移】铁律（必须严格执行！）
+1. **Priority 1（最高优先，`tier1` 核心直击）**：直接面向 **ROS2 / ROS 2 / DDS / RTPS / SROS2 / Fast DDS / Cyclone DDS / Zenoh / Nav2 / MoveIt2 / Autoware / Isaac Sim / Gazebo / 具身智能（Embodied AI / VLA）** 的**逻辑漏洞挖掘、Fuzzing、动静态分析、行为 Oracle、安全/缺陷实证或漏洞自动修补**论文。只要存在合格未读篇目，必须首选！
+2. **Priority 2（次优先，`tier1` 域内强相关）**：面向 **无人机/飞控（PX4 / ArduPilot / MAVLink）、自动驾驶（Apollo / CARLA / 无人车）、机械臂/机器人控制软件与 CPS** 的逻辑漏洞挖掘、状态机/语义 Fuzzing、规范/Oracle 生成与漏洞自动修补论文。
+3. **定向网页补搜闸门（选 Tier 2 之前必须先执行！）**：
+   - 若 `cache/candidates.json` 某桶中真正合格的未读 `tier1` 论文不足（例如顶会桶合格 `tier1` < 1 篇，或近期桶合格 `tier1` < 2 篇），**绝不要直接去选 Tier 2 `【方法迁移】`**！
+   - 必须先用内置网页搜索做 1~2 次定向补搜（例如 `"ROS 2" OR "Fast DDS" OR "Cyclone DDS" OR Autoware OR Nav2 OR "embodied" OR PX4 ("vulnerability" OR "fuzzing" OR "logic bug" OR "logic flaw" OR "program repair") 2025 2026`），优先补齐未读的 `tier1` 论文并纳入 `today_selected.json` 走去重校验。
+4. **Tier 2（`【方法迁移】`，仅限真正耗尽时的最后兜底）**：
+   - **目标每日 0 篇 `【方法迁移】`**。只要还有合格的未读 `tier1` 论文（含放宽时间窗与定向补搜结果），**一律禁止选 Tier 2**。
+   - 仅当所有 `tier1` 渠道均已耗尽、**实在凑不够 3 篇**时，才允许选 **至多 1 篇** 顶会/高质 Tier 2（协议状态机 Fuzzing、通用逻辑漏洞挖掘、自动漏洞修补）补位；标题前必须加 `【方法迁移】`，并在卡片中注明“当日未读 Tier 1 候选已耗尽，故以方法迁移补位”及如何直接落到 ROS2/DDS/具身场景。
+5. **坚决排除（即使被脚本标成 `tier1` 也要人工踢除）**：
+   - ❌ **非安全纯工程/纯算法论文**：如纯 ROS2 实时调度优化、纯 VLA 视觉/动作精度提升、纯硬件机械臂拆装维修、纯 ROS1→ROS2 代码迁移评估（无漏洞/缺陷挖掘或安全修补核心）
+   - ❌ **纯防御架构 / 隔离沙箱 / TEE / 入侵检测**（可用漏洞自动修补/补丁验证替代，不要纯防御架构）
+   - ❌ **物理信号欺骗（声波/电磁/激光/镜面/GPS）、纯文本越狱水文、Survey/SoK 综述**
 
 ---
 

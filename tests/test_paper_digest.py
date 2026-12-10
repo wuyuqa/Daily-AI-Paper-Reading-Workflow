@@ -344,3 +344,85 @@ def test_resolve_today_respects_timezone() -> None:
     assert fallback_date == date.today()
 
 
+def test_tier1_strict_priority_security_gate_and_tier2_cap() -> None:
+    scoring_cfg = {
+        "core_ros2_dds_terms": ["ros2", "fast dds", "nav2", "embodied ai"],
+        "tier1_target_terms": ["ros2", "fast dds", "nav2", "embodied ai", "robot", "uav", "px4"],
+        "security_bug_terms": ["vulnerability", "fuzzing", "logic bug", "program repair"],
+        "high_priority_terms": ["ros2", "fast dds", "fuzzing", "logic bug", "vulnerability"],
+        "medium_priority_terms": ["oracle", "state machine"],
+        "negative_terms": ["survey", "sandbox"],
+        "tier1_bonus": 22.0,
+        "core_ros2_dds_bonus": 16.0,
+        "tier2_penalty": 10.0,
+        "missing_security_signal_penalty": 24.0,
+    }
+    empty_seen = build_seen_index({"version": 1, "papers": []})
+
+    p_ros2_sec = PaperCandidate(
+        id="arxiv:2611.00001",
+        title="FastDDSFuzz: Finding Logic Bugs in ROS2 and Fast DDS",
+        abstract="Stateful fuzzing for ROS2 middleware.",
+        published_date="2026-11-20",
+    )
+    p_uav_sec = PaperCandidate(
+        id="arxiv:2611.00002",
+        title="PX4BugFinder: Fuzzing UAV Autopilot Logic Bugs",
+        abstract="Fuzzing PX4 drone controllers.",
+        published_date="2026-11-18",
+    )
+    p_non_sec_robot = PaperCandidate(
+        id="arxiv:2612.00003",
+        title="MOSAIC-VLA: Merged Visual Tokens for Robot Manipulation",
+        abstract="A fast robot policy with visual tokens and image patches.",
+        published_date="2026-12-01",
+    )
+    p_tier2_high = PaperCandidate(
+        id="doi:10.1145/tier2.1",
+        title="Generic Web Protocol Fuzzing for Logic Bug Discovery",
+        abstract="Fuzzing web applications and finding vulnerability and logic bug with oracle.",
+        is_top_venue=True,
+        citations=50,
+        published_date="2026-12-05",
+    )
+    p_tier2_second = PaperCandidate(
+        id="doi:10.1145/tier2.2",
+        title="Another Generic Stateful Fuzzing Framework for Cloud Servers",
+        abstract="Fuzzing cloud servers for logic bug and vulnerability discovery with state machine oracle.",
+        is_top_venue=True,
+        citations=40,
+        published_date="2026-12-04",
+    )
+
+    # When Tier 1 < tier1_sufficient_count, Tier 1 still strictly beats Tier 2, non-security VLA is dropped, and Tier 2 is capped
+    merged = merge_and_dedupe(
+        [p_tier2_high, p_tier2_second, p_non_sec_robot, p_uav_sec, p_ros2_sec],
+        seen_index=empty_seen,
+        scoring_cfg=scoring_cfg,
+        limit=10,
+        today=date(2026, 12, 10),
+        tag_tiers=True,
+        max_tier2_fallback=1,
+        tier1_sufficient_count=4,
+    )
+    ids = [p.id for p in merged]
+    assert "arxiv:2612.00003" not in ids  # Non-security VLA paper dropped by security gate
+    assert ids[0] == "arxiv:2611.00001"  # Core ROS2/DDS paper ranks #1
+    assert ids[1] == "arxiv:2611.00002"  # UAV Tier 1 ranks #2 ahead of high-citation Tier 2
+    assert len([p for p in merged if p.tier == "tier2"]) == 1  # Capped at max_tier2_fallback=1
+
+    # When Tier 1 >= tier1_sufficient_count, Tier 2 is suppressed completely
+    merged_no_t2 = merge_and_dedupe(
+        [p_tier2_high, p_uav_sec, p_ros2_sec],
+        seen_index=empty_seen,
+        scoring_cfg=scoring_cfg,
+        limit=10,
+        today=date(2026, 12, 10),
+        tag_tiers=True,
+        max_tier2_fallback=2,
+        tier1_sufficient_count=2,
+    )
+    assert all(p.tier == "tier1" for p in merged_no_t2)
+
+
+
