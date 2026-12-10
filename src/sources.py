@@ -1,4 +1,4 @@
-"""Free, zero-API-key academic paper fetchers (OpenAlex, Crossref, USENIX Security, arXiv, HuggingFace Daily Papers)."""
+"""Free, zero-API-key fetchers: OpenAlex, Crossref, USENIX Security, arXiv, HuggingFace, HackerNews, GitHub."""
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ class PaperCandidate:
     doi: str = ""
     arxiv_id: str = ""
     is_top_venue: bool = False
+    tier: str = ""
     score: float = 0.0
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -655,6 +656,130 @@ async def fetch_usenix_security(
                     code_url=extract_code_url(abstract),
                     is_top_venue=True,
                     extra={"matched_keywords": matched[:6]},
+                )
+            )
+
+    return results, errors
+
+
+async def fetch_hn_stories(
+    client: httpx.AsyncClient,
+    queries: list[str],
+    lookback_days: int = 7,
+    min_points: int = 40,
+    bucket: str = "frontier_news",
+) -> tuple[list[PaperCandidate], list[str]]:
+    """Fetch recent high-signal AI / Embodied / Robotics news from HackerNews Algolia API (free, no key)."""
+    results: list[PaperCandidate] = []
+    errors: list[str] = []
+    since_ts = int((date.today() - timedelta(days=lookback_days)).strftime("%s"))
+
+    for idx, q in enumerate(queries):
+        if idx > 0:
+            await asyncio.sleep(0.2)
+        params = {
+            "query": q,
+            "tags": "story",
+            "numericFilters": f"created_at_i>{since_ts},points>{min_points}",
+            "hitsPerPage": "20",
+        }
+        try:
+            resp = await client.get(
+                "https://hn.algolia.com/api/v1/search_by_date",
+                params=params,
+                timeout=15.0,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception as exc:
+            errors.append(f"hn({q[:28]}): {exc}")
+            continue
+
+        for hit in data.get("hits") or []:
+            title = (hit.get("title") or "").strip()
+            if not title:
+                continue
+            story_id = str(hit.get("objectID") or "")
+            url = (hit.get("url") or f"https://news.ycombinator.com/item?id={story_id}").strip()
+            points = int(hit.get("points") or 0)
+            comments = int(hit.get("num_comments") or 0)
+            created_at = (hit.get("created_at") or "")[:10]
+            cid = f"hn:{story_id}" if story_id else make_canonical_id(title, fallback_prefix="hn")
+            results.append(
+                PaperCandidate(
+                    id=cid,
+                    title=title,
+                    venue="HackerNews",
+                    published_date=created_at,
+                    bucket=bucket,
+                    source="hackernews",
+                    upvotes=points,
+                    url=url,
+                    abstract=f"HN points={points}, comments={comments}, discussion=https://news.ycombinator.com/item?id={story_id}",
+                    extra={"hn_discussion": f"https://news.ycombinator.com/item?id={story_id}", "comments": comments},
+                )
+            )
+
+    return results, errors
+
+
+async def fetch_github_trending_repos(
+    client: httpx.AsyncClient,
+    queries: list[str],
+    lookback_days: int = 14,
+    min_stars: int = 80,
+    bucket: str = "frontier_news",
+) -> tuple[list[PaperCandidate], list[str]]:
+    """Fetch fast-rising open-source Embodied AI / Robotics / LLM repos via GitHub Search API (free)."""
+    results: list[PaperCandidate] = []
+    errors: list[str] = []
+    since_str = (date.today() - timedelta(days=lookback_days)).isoformat()
+
+    for idx, q in enumerate(queries):
+        if idx > 0:
+            await asyncio.sleep(0.35)
+        full_q = f"({q}) pushed:>={since_str} stars:>={min_stars}"
+        params = {"q": full_q, "sort": "updated", "order": "desc", "per_page": "12"}
+        try:
+            resp = await client.get(
+                "https://api.github.com/search/repositories",
+                params=params,
+                headers={"Accept": "application/vnd.github+json"},
+                timeout=15.0,
+            )
+            if resp.status_code == 403:
+                # Rate-limited on shared IP; skip silently without blocking digest
+                errors.append("github_search: rate-limited (skipped)")
+                break
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception as exc:
+            errors.append(f"github({q[:28]}): {exc}")
+            continue
+
+        for repo in data.get("items") or []:
+            full_name = (repo.get("full_name") or "").strip()
+            if not full_name:
+                continue
+            desc = (repo.get("description") or "").strip()
+            stars = int(repo.get("stargazers_count") or 0)
+            pushed = (repo.get("pushed_at") or "")[:10]
+            html_url = (repo.get("html_url") or "").strip()
+            topics = repo.get("topics") or []
+            title = f"{full_name}: {desc[:120]}" if desc else full_name
+            results.append(
+                PaperCandidate(
+                    id=f"gh:{full_name.lower()}",
+                    title=title,
+                    venue="GitHub Open Source",
+                    published_date=pushed,
+                    bucket=bucket,
+                    source="github",
+                    upvotes=stars,
+                    url=html_url,
+                    code_url=html_url,
+                    abstract=f"{desc} (stars={stars}, topics={', '.join(topics[:6])})".strip(),
+                    extra={"stars": stars, "topics": topics[:8]},
                 )
             )
 

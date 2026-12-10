@@ -8,8 +8,10 @@ from pathlib import Path
 
 from src.paper_digest import (
     build_seen_index,
+    classify_tier,
     is_seen,
     merge_and_dedupe,
+    run_cleanup,
     run_record,
     run_verify,
     score_candidate,
@@ -98,24 +100,33 @@ def test_dedupe_merge_and_scoring() -> None:
     )
 
     scoring_cfg = {
+        "tier1_target_terms": ["ros2", "dds", "robot", "robotic"],
         "high_priority_terms": ["ros2", "dds", "logic vulnerability", "logic bug", "stateful fuzzing"],
         "medium_priority_terms": ["fuzzing", "robot", "security"],
-        "negative_terms": ["survey", "systematic review"],
+        "negative_terms": ["survey", "systematic review", "sandbox", "enclave"],
     }
 
+    p_defense = PaperCandidate(
+        id="doi:10.1145/sandbox",
+        title="ESROS2: Application Sandboxes for Secure ROS2",
+        abstract="Application sandbox and enclave isolation for ROS2.",
+        published_date="2026-11-14",
+    )
+
     merged = merge_and_dedupe(
-        [p_seen, p_dblp, p_oa, p_survey],
+        [p_seen, p_dblp, p_oa, p_survey, p_defense],
         seen_index=seen_idx,
         scoring_cfg=scoring_cfg,
         limit=10,
         today=date(2026, 12, 10),
     )
-    assert len(merged) == 2
+    assert len(merged) == 1
+    assert merged[0].tier == "tier1"
     assert merged[0].is_top_venue is True
     assert merged[0].code_url == "https://github.com/demo/ros2logicfuzz"
     assert merged[0].citations == 8
-    assert merged[0].score > merged[1].score
     assert score_candidate(p_survey, scoring_cfg, today=date(2026, 12, 10)) < 0
+    assert classify_tier(PaperCandidate(id="t2", title="Stateful Protocol Fuzzing for IoT"), scoring_cfg) == "tier2"
 
 
 def test_run_record_persists_and_deduplicates(tmp_path: Path, monkeypatch) -> None:
@@ -228,4 +239,56 @@ def test_fuzzy_title_dedup_and_verify_gate(tmp_path: Path, monkeypatch) -> None:
     res_batch = run_verify(cfg, batch_dup_meta)
     assert res_batch["ok"] is False
     assert len(res_batch["duplicates_within_batch"]) == 1
+
+
+def test_url_dedup_and_auto_pdf_cleanup(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("src.paper_digest.PROJECT_ROOT", tmp_path)
+    fulltext_dir = tmp_path / "cache" / "fulltext"
+    fulltext_dir.mkdir(parents=True, exist_ok=True)
+    fake_pdf = fulltext_dir / "paper1.pdf"
+    fake_txt = fulltext_dir / "paper1.txt"
+    fake_pdf.write_bytes(b"%PDF-1.4 dummy")
+    fake_txt.write_text("dummy text", encoding="utf-8")
+
+    meta_path = tmp_path / "news.json"
+    meta_path.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "news:unitree-demo",
+                    "title": "Unitree Launches New Humanoid SDK",
+                    "url": "https://example.com/news/unitree-sdk/",
+                    "role": "frontier_embodied",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cfg = {"paths": {"state_file": "state/seen_papers.json", "cache_dir": "cache"}}
+    res = run_record(cfg, meta_path, "digests/2026-12-10.md", auto_cleanup=True)
+    assert res["added"] == 1
+    assert res["cleanup"]["removed_files"] == 2
+    assert not fake_pdf.exists()
+    assert not fake_txt.exists()
+
+    # Same news URL with different title must be caught by verify
+    repost_path = tmp_path / "repost.json"
+    repost_path.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "hn:99999",
+                    "title": "Totally Different Headline About Same Link",
+                    "url": "http://www.example.com/news/unitree-sdk",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    v = run_verify(cfg, repost_path)
+    assert v["ok"] is False
+    assert len(v["duplicates_in_history"]) == 1
+
+    # Explicit cleanup on empty dir is safe
+    assert run_cleanup(cfg)["removed_files"] == 0
 

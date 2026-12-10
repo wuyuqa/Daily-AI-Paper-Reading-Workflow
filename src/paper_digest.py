@@ -1,9 +1,11 @@
-"""Unified lightweight CLI for the daily paper digest pipeline.
+"""Unified lightweight CLI for the daily paper digest pipeline (v2).
 
 Subcommands:
-  fetch     Fetch candidates from free academic APIs, deduplicate against seen history, rank into 3 buckets.
+  fetch     Fetch unseen candidates into 3 buckets (core_top_venue, core_recent, frontier_signals) with Tier 1/2 tagging.
+  verify    Pre-send dedup gate: fail if any selected paper/news item was already sent or duplicated.
   fulltext  Download PDFs / ar5iv HTML for selected paper IDs and extract readable full text.
-  record    Record delivered papers into state/seen_papers.json to prevent future duplicates.
+  record    Record delivered papers & news into state/seen_papers.json and auto-delete temporary PDFs.
+  cleanup   Manually delete cached fulltext PDFs and extracted text files.
   config    Print resolved runtime config (including recipient from config.local.yaml if present).
 """
 
@@ -28,7 +30,9 @@ from src.sources import (
     PaperCandidate,
     fetch_arxiv,
     fetch_crossref,
+    fetch_github_trending_repos,
     fetch_hf_daily_papers,
+    fetch_hn_stories,
     fetch_openalex,
     fetch_usenix_security,
     match_top_venue,
@@ -52,10 +56,7 @@ def load_config(config_path: Path | None = None) -> dict[str, Any]:
     cfg = load_yaml(base_path)
     local_path = base_path.parent / "config.local.yaml"
     local_cfg = load_yaml(local_path)
-    if local_cfg:
-        cfg["local"] = local_cfg
-    else:
-        cfg["local"] = {}
+    cfg["local"] = local_cfg if local_cfg else {}
     return cfg
 
 
@@ -72,14 +73,24 @@ def normalize_main_title(title: str) -> str:
     return normalize_title(head)
 
 
-def build_seen_index(
-    state: dict[str, Any],
-) -> tuple[set[str], set[str], set[str], set[str], set[str]]:
+def normalize_url(url: str | None) -> str:
+    if not url:
+        return ""
+    cleaned = url.strip().lower()
+    cleaned = re.sub(r"^https?://(www\.)?", "", cleaned)
+    return cleaned.rstrip("/")
+
+
+SeenIndex = tuple[set[str], set[str], set[str], set[str], set[str], set[str]]
+
+
+def build_seen_index(state: dict[str, Any]) -> SeenIndex:
     ids: set[str] = set()
     dois: set[str] = set()
     arxivs: set[str] = set()
     titles: set[str] = set()
     main_titles: set[str] = set()
+    urls: set[str] = set()
     for p in state.get("papers", []):
         if p.get("id"):
             ids.add(str(p["id"]).lower())
@@ -95,19 +106,22 @@ def build_seen_index(
         mt = normalize_main_title(p.get("title", ""))
         if len(mt) >= 18:
             main_titles.add(mt)
-    return ids, dois, arxivs, titles, main_titles
+        nu = normalize_url(p.get("url"))
+        if nu:
+            urls.add(nu)
+    return ids, dois, arxivs, titles, main_titles, urls
 
 
-def is_seen(
-    paper: PaperCandidate,
-    seen_index: tuple[set[str], set[str], set[str], set[str], set[str]],
-) -> bool:
-    ids, dois, arxivs, titles, main_titles = seen_index
+def is_seen(paper: PaperCandidate, seen_index: SeenIndex) -> bool:
+    ids, dois, arxivs, titles, main_titles, urls = seen_index
     if paper.id and paper.id.lower() in ids:
         return True
     if paper.doi and normalize_doi(paper.doi) in dois:
         return True
     if paper.arxiv_id and normalize_arxiv_id(paper.arxiv_id) in arxivs:
+        return True
+    nu = normalize_url(paper.url)
+    if nu and nu in urls:
         return True
     nt = normalize_title(paper.title)
     if nt:
@@ -116,7 +130,6 @@ def is_seen(
         mt = normalize_main_title(paper.title)
         if len(mt) >= 18 and mt in main_titles:
             return True
-        # Catch shortened subtitles or minor arXiv vs camera-ready wording differences
         for seen_t in titles:
             shorter = min(len(nt), len(seen_t))
             longer = max(len(nt), len(seen_t))
@@ -128,6 +141,14 @@ def is_seen(
     return False
 
 
+def classify_tier(paper: PaperCandidate, scoring_cfg: dict[str, Any]) -> str:
+    haystack = f"{paper.title} {paper.abstract} {paper.venue}".lower()
+    tier1_terms = scoring_cfg.get("tier1_target_terms", [])
+    if any(t.lower() in haystack for t in tier1_terms):
+        return "tier1"
+    return "tier2"
+
+
 def score_candidate(
     paper: PaperCandidate,
     scoring_cfg: dict[str, Any],
@@ -137,6 +158,10 @@ def score_candidate(
     haystack = f"{paper.title} {paper.abstract} {paper.venue}".lower()
     score = 0.0
 
+    # Tier 1 exact domain match bonus (ROS2/DDS/Embodied/Robotics)
+    if paper.tier == "tier1":
+        score += 10.0
+
     for term in scoring_cfg.get("high_priority_terms", []):
         if term.lower() in haystack:
             score += 4.0
@@ -145,7 +170,7 @@ def score_candidate(
             score += 1.5
     for term in scoring_cfg.get("negative_terms", []):
         if term.lower() in haystack:
-            score -= 6.0
+            score -= 10.0
 
     if paper.is_top_venue:
         score += 5.0
@@ -156,9 +181,8 @@ def score_candidate(
     if paper.citations > 0:
         score += min(paper.citations, 50) * 0.12
     if paper.upvotes > 0:
-        score += min(paper.upvotes, 200) * 0.15
+        score += min(paper.upvotes, 300) * 0.08
 
-    # Recency bonus
     if paper.published_date:
         try:
             pub_dt = date.fromisoformat(paper.published_date[:10])
@@ -177,10 +201,11 @@ def score_candidate(
 
 def merge_and_dedupe(
     candidates: list[PaperCandidate],
-    seen_index: tuple[set[str], set[str], set[str], set[str], set[str]],
+    seen_index: SeenIndex,
     scoring_cfg: dict[str, Any],
     limit: int,
     today: date | None = None,
+    tag_tiers: bool = True,
 ) -> list[PaperCandidate]:
     by_key: dict[str, PaperCandidate] = {}
 
@@ -192,7 +217,6 @@ def merge_and_dedupe(
         if existing is None:
             by_key[key] = cand
         else:
-            # Merge richer metadata when multiple sources return the same paper
             if not existing.abstract and cand.abstract:
                 existing.abstract = cand.abstract
             if not existing.pdf_url and cand.pdf_url:
@@ -217,8 +241,12 @@ def merge_and_dedupe(
 
     merged = list(by_key.values())
     for p in merged:
+        if tag_tiers:
+            p.tier = classify_tier(p, scoring_cfg)
         p.score = score_candidate(p, scoring_cfg, today=today)
 
+    # Sort Tier 1 before Tier 2 when scores are competitive, while still dropping heavily negative pure-defense papers
+    merged = [p for p in merged if p.score > -2.0]
     merged.sort(key=lambda x: (x.score, x.upvotes, x.citations, x.published_date), reverse=True)
     return merged[:limit]
 
@@ -231,54 +259,58 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
     seen_index = build_seen_index(seen_state)
 
     quotas = cfg.get("quotas", {})
-    per_bucket = int(quotas.get("candidates_per_bucket", 24))
+    per_bucket = int(quotas.get("candidates_per_bucket", 28))
     scoring_cfg = cfg.get("scoring", {})
 
     top_cfg = cfg.get("core_top_venue", {})
     top_venues = top_cfg.get("top_venues", [])
     top_days = int(top_cfg.get("lookback_days", 365))
     relaxed_days = int(top_cfg.get("relaxed_lookback_days", 730))
-    min_before_relax = int(top_cfg.get("min_candidates_before_relax", 3))
+    min_before_relax = int(top_cfg.get("min_candidates_before_relax", 4))
+    top_queries = top_cfg.get("tier1_queries", []) + top_cfg.get("tier2_queries", [])
 
     rec_cfg = cfg.get("core_recent", {})
     rec_days = int(rec_cfg.get("lookback_days", 90))
+    rec_arxiv_queries = rec_cfg.get("tier1_arxiv_queries", []) + rec_cfg.get("tier2_arxiv_queries", [])
+    rec_oa_queries = rec_cfg.get("tier1_openalex_queries", []) + rec_cfg.get("tier2_openalex_queries", [])
 
-    front_cfg = cfg.get("frontier_hot", {})
-    front_days = int(front_cfg.get("lookback_days", 14))
+    fb_cfg = cfg.get("frontier_briefing", {})
+    fb_days = int(fb_cfg.get("lookback_days", 7))
+    fb_keywords = fb_cfg.get("embodied_keywords", []) + fb_cfg.get("llm_keywords", [])
 
     errors: list[str] = []
     headers = {"User-Agent": USER_AGENT}
     oa_api_key = str(((cfg.get("local") or {}).get("openalex_api_key") or "")).strip()
 
     async with httpx.AsyncClient(headers=headers, follow_redirects=True) as client:
-        # 1) Core Top Venue (strict 1-year window first: OpenAlex + Crossref + arXiv accepted-comment scan)
+        # 1) Bucket A: Core Top Venue (near 1 year — Tier 1 + Tier 2)
         top_since = today - timedelta(days=top_days)
         oa_top_task = fetch_openalex(
             client,
-            top_cfg.get("queries", []),
+            top_queries,
             since_date=top_since,
             bucket="core_top_venue",
             top_venues=top_venues,
-            per_query=25,
+            per_query=20,
             require_top_venue=True,
             api_key=oa_api_key,
         )
         cr_top_task = fetch_crossref(
             client,
-            top_cfg.get("crossref_queries", top_cfg.get("dblp_queries", [])),
+            top_cfg.get("crossref_queries", []),
             since_date=top_since,
             bucket="core_top_venue",
             top_venues=top_venues,
-            per_query=25,
+            per_query=20,
             require_top_venue=True,
         )
         arxiv_top_scan_task = fetch_arxiv(
             client,
-            rec_cfg.get("arxiv_queries", []),
+            rec_arxiv_queries,
             categories=rec_cfg.get("arxiv_categories", []),
             since_date=top_since,
             bucket="core_top_venue",
-            max_results=35,
+            max_results=30,
         )
         usenix_years = sorted({today.year, top_since.year})
         usenix_top_task = fetch_usenix_security(
@@ -289,11 +321,11 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             bucket="core_top_venue",
         )
 
-        # 2) Core Recent (arXiv + OpenAlex, last 90 days)
+        # 2) Bucket B: Core Recent (last 90 days — Tier 1 + Tier 2)
         rec_since = today - timedelta(days=rec_days)
         arxiv_rec_task = fetch_arxiv(
             client,
-            rec_cfg.get("arxiv_queries", []),
+            rec_arxiv_queries,
             categories=rec_cfg.get("arxiv_categories", []),
             since_date=rec_since,
             bucket="core_recent",
@@ -301,7 +333,7 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
         )
         oa_rec_task = fetch_openalex(
             client,
-            rec_cfg.get("openalex_queries", []),
+            rec_oa_queries,
             since_date=rec_since,
             bucket="core_recent",
             top_venues=top_venues,
@@ -310,21 +342,27 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             api_key=oa_api_key,
         )
 
-        # 3) Frontier Hot (HuggingFace Daily Papers + arXiv Embodied/VLA fallback)
+        # 3) Bucket C: Non-paper + Paper Frontier Signals (HN + GitHub + HF Daily Papers)
+        hn_task = fetch_hn_stories(
+            client,
+            queries=fb_cfg.get("hn_queries", []),
+            lookback_days=fb_days,
+            min_points=40,
+            bucket="frontier_signals",
+        )
+        gh_task = fetch_github_trending_repos(
+            client,
+            queries=fb_cfg.get("github_queries", []),
+            lookback_days=max(fb_days, 14),
+            min_stars=80,
+            bucket="frontier_signals",
+        )
         hf_task = fetch_hf_daily_papers(
             client,
-            lookback_days=front_days,
-            topic_keywords=front_cfg.get("topic_keywords", []),
-            min_upvotes=int(front_cfg.get("hf_min_upvotes", 15)),
-            bucket="frontier_hot",
-        )
-        arxiv_front_task = fetch_arxiv(
-            client,
-            front_cfg.get("arxiv_queries", []),
-            categories=front_cfg.get("arxiv_categories", []),
-            since_date=today - timedelta(days=max(front_days, 21)),
-            bucket="frontier_hot",
-            max_results=15,
+            lookback_days=fb_days,
+            topic_keywords=fb_keywords,
+            min_upvotes=int(fb_cfg.get("hf_min_upvotes", 15)),
+            bucket="frontier_signals",
         )
 
         (
@@ -334,8 +372,9 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             (usenix_top, err_usx),
             (arxiv_rec, err3),
             (oa_rec, err4),
-            (hf_front, err5),
-            (arxiv_front, err6),
+            (hn_sig, err_hn),
+            (gh_sig, err_gh),
+            (hf_sig, err_hf),
         ) = await asyncio.gather(
             oa_top_task,
             cr_top_task,
@@ -343,12 +382,12 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             usenix_top_task,
             arxiv_rec_task,
             oa_rec_task,
+            hn_task,
+            gh_task,
             hf_task,
-            arxiv_front_task,
         )
-        errors.extend(err1 + err2 + err_at + err_usx + err3 + err4 + err5 + err6)
+        errors.extend(err1 + err2 + err_at + err_usx + err3 + err4 + err_hn + err_gh + err_hf)
 
-        # Promote arXiv preprints whose comment explicitly announces top-venue acceptance
         promoted_top: list[PaperCandidate] = []
         for p in arxiv_top_raw + arxiv_rec:
             comment = str((p.extra or {}).get("comment", ""))
@@ -372,6 +411,7 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             scoring_cfg=scoring_cfg,
             limit=per_bucket,
             today=today,
+            tag_tiers=True,
         )
 
         window_relaxed = False
@@ -380,21 +420,21 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             relaxed_since = today - timedelta(days=relaxed_days)
             oa_relax, err_r1 = await fetch_openalex(
                 client,
-                top_cfg.get("queries", []),
+                top_queries,
                 since_date=relaxed_since,
                 bucket="core_top_venue",
                 top_venues=top_venues,
-                per_query=25,
+                per_query=20,
                 require_top_venue=True,
                 api_key=oa_api_key,
             )
             cr_relax, err_r2 = await fetch_crossref(
                 client,
-                top_cfg.get("crossref_queries", top_cfg.get("dblp_queries", [])),
+                top_cfg.get("crossref_queries", []),
                 since_date=relaxed_since,
                 bucket="core_top_venue",
                 top_venues=top_venues,
-                per_query=25,
+                per_query=20,
                 require_top_venue=True,
             )
             usenix_relax, err_r3 = await fetch_usenix_security(
@@ -411,6 +451,7 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
                 scoring_cfg=scoring_cfg,
                 limit=per_bucket,
                 today=today,
+                tag_tiers=True,
             )
 
     recent_candidates = merge_and_dedupe(
@@ -419,19 +460,18 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
         scoring_cfg=scoring_cfg,
         limit=per_bucket,
         today=today,
+        tag_tiers=True,
     )
 
-    frontier_candidates = merge_and_dedupe(
-        hf_front + arxiv_front,
-        seen_index=seen_index,
-        scoring_cfg={
-            "high_priority_terms": front_cfg.get("topic_keywords", []),
-            "medium_priority_terms": [],
-            "negative_terms": scoring_cfg.get("negative_terms", []),
-        },
-        limit=12,
-        today=today,
-    )
+    fb_scoring = {
+        "high_priority_terms": fb_keywords,
+        "medium_priority_terms": [],
+        "negative_terms": ["survey", "systematic review"],
+    }
+    hn_kept = merge_and_dedupe(hn_sig, seen_index=seen_index, scoring_cfg=fb_scoring, limit=6, today=today, tag_tiers=False)
+    gh_kept = merge_and_dedupe(gh_sig, seen_index=seen_index, scoring_cfg=fb_scoring, limit=6, today=today, tag_tiers=False)
+    hf_kept = merge_and_dedupe(hf_sig, seen_index=seen_index, scoring_cfg=fb_scoring, limit=6, today=today, tag_tiers=False)
+    frontier_signals = hn_kept + gh_kept + hf_kept
 
     payload = {
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -440,13 +480,15 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
         "core_top_venue_window_relaxed": window_relaxed,
         "counts": {
             "core_top_venue": len(top_candidates),
+            "core_top_venue_tier1": sum(1 for p in top_candidates if p.tier == "tier1"),
             "core_recent": len(recent_candidates),
-            "frontier_hot": len(frontier_candidates),
+            "core_recent_tier1": sum(1 for p in recent_candidates if p.tier == "tier1"),
+            "frontier_signals": len(frontier_signals),
         },
         "buckets": {
             "core_top_venue": [p.to_dict() for p in top_candidates],
             "core_recent": [p.to_dict() for p in recent_candidates],
-            "frontier_hot": [p.to_dict() for p in frontier_candidates],
+            "frontier_signals": [p.to_dict() for p in frontier_signals],
         },
         "errors": errors,
     }
@@ -507,7 +549,6 @@ async def run_fulltext(
             pdf_urls: list[str] = []
             if meta.get("pdf_url"):
                 pdf_urls.append(str(meta["pdf_url"]))
-            # Resolve official USENIX presentation pages to their open-access PDF automatically
             landing_url = str(meta.get("url") or "")
             if not pdf_urls and "usenix.org/conference/" in landing_url.lower():
                 try:
@@ -601,8 +642,30 @@ async def run_fulltext(
     return reports
 
 
+def run_cleanup(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Delete cached PDFs and extracted fulltext files to prevent disk bloat."""
+    paths_cfg = cfg.get("paths", {})
+    fulltext_dir = PROJECT_ROOT / paths_cfg.get("cache_dir", "cache") / "fulltext"
+    removed_files = 0
+    freed_bytes = 0
+    if fulltext_dir.exists():
+        for fp in fulltext_dir.iterdir():
+            if fp.is_file() and fp.suffix.lower() in {".pdf", ".txt", ".html"}:
+                try:
+                    freed_bytes += fp.stat().st_size
+                    fp.unlink()
+                    removed_files += 1
+                except OSError:
+                    pass
+    return {
+        "fulltext_dir": str(fulltext_dir),
+        "removed_files": removed_files,
+        "freed_kb": round(freed_bytes / 1024, 1),
+    }
+
+
 def run_verify(cfg: dict[str, Any], meta_json_path: Path) -> dict[str, Any]:
-    """Pre-send gate: verify none of today's selected papers were previously sent or duplicated."""
+    """Pre-send gate: verify none of today's selected papers/news were previously sent or duplicated."""
     paths_cfg = cfg.get("paths", {})
     state_path = PROJECT_ROOT / paths_cfg.get("state_file", "state/seen_papers.json")
     state = load_seen_state(state_path)
@@ -613,13 +676,7 @@ def run_verify(cfg: dict[str, Any], meta_json_path: Path) -> dict[str, Any]:
 
     duplicates_in_history: list[dict[str, str]] = []
     duplicates_within_batch: list[dict[str, str]] = []
-    batch_index: tuple[set[str], set[str], set[str], set[str], set[str]] = (
-        set(),
-        set(),
-        set(),
-        set(),
-        set(),
-    )
+    batch_index: SeenIndex = (set(), set(), set(), set(), set(), set())
 
     for item in papers_in:
         cand = PaperCandidate(
@@ -627,6 +684,7 @@ def run_verify(cfg: dict[str, Any], meta_json_path: Path) -> dict[str, Any]:
             title=str(item.get("title", "")).strip(),
             doi=normalize_doi(item.get("doi")),
             arxiv_id=normalize_arxiv_id(item.get("arxiv_id") or item.get("id")),
+            url=str(item.get("url") or "").strip(),
         )
         if not cand.title:
             continue
@@ -646,6 +704,9 @@ def run_verify(cfg: dict[str, Any], meta_json_path: Path) -> dict[str, Any]:
             mt = normalize_main_title(cand.title)
             if len(mt) >= 18:
                 batch_index[4].add(mt)
+            nu = normalize_url(cand.url)
+            if nu:
+                batch_index[5].add(nu)
 
     ok = not duplicates_in_history and not duplicates_within_batch
     return {
@@ -656,7 +717,12 @@ def run_verify(cfg: dict[str, Any], meta_json_path: Path) -> dict[str, Any]:
     }
 
 
-def run_record(cfg: dict[str, Any], meta_json_path: Path, digest_file: str) -> dict[str, Any]:
+def run_record(
+    cfg: dict[str, Any],
+    meta_json_path: Path,
+    digest_file: str,
+    auto_cleanup: bool = True,
+) -> dict[str, Any]:
     paths_cfg = cfg.get("paths", {})
     state_path = PROJECT_ROOT / paths_cfg.get("state_file", "state/seen_papers.json")
     state = load_seen_state(state_path)
@@ -673,6 +739,7 @@ def run_record(cfg: dict[str, Any], meta_json_path: Path, digest_file: str) -> d
             title=str(item.get("title", "")).strip(),
             doi=normalize_doi(item.get("doi")),
             arxiv_id=normalize_arxiv_id(item.get("arxiv_id") or item.get("id")),
+            url=str(item.get("url") or "").strip(),
         )
         if not cand.title or is_seen(cand, seen_index):
             continue
@@ -681,6 +748,7 @@ def run_record(cfg: dict[str, Any], meta_json_path: Path, digest_file: str) -> d
             "title": cand.title,
             "doi": cand.doi,
             "arxiv_id": cand.arxiv_id,
+            "url": cand.url,
             "venue": item.get("venue", ""),
             "role": item.get("role", "digest"),
             "digest_date": item.get("digest_date", today_str),
@@ -692,11 +760,19 @@ def run_record(cfg: dict[str, Any], meta_json_path: Path, digest_file: str) -> d
 
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return {"added": added, "total_seen": len(state.get("papers", [])), "state_path": str(state_path)}
+
+    result: dict[str, Any] = {
+        "added": added,
+        "total_seen": len(state.get("papers", [])),
+        "state_path": str(state_path),
+    }
+    if auto_cleanup:
+        result["cleanup"] = run_cleanup(cfg)
+    return result
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Daily Paper Digest lightweight CLI")
+    parser = argparse.ArgumentParser(description="Daily Paper Digest lightweight CLI (v2)")
     parser.add_argument("--config", type=Path, default=None, help="Optional path to config.yaml")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -720,16 +796,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--out-dir",
         type=Path,
         default=PROJECT_ROOT / "cache" / "fulltext",
-        help="Directory to store extracted PDF and text files",
+        help="Directory to store temporary PDF and text files",
     )
 
-    p_ver = sub.add_parser("verify", help="Pre-send check: fail if any selected paper was already sent")
-    p_ver.add_argument("--meta-json", type=Path, required=True, help="JSON list of selected papers")
+    p_ver = sub.add_parser("verify", help="Pre-send check: fail if any selected item was already sent")
+    p_ver.add_argument("--meta-json", type=Path, required=True, help="JSON list of selected items")
 
-    p_rec = sub.add_parser("record", help="Record delivered papers into seen_papers.json")
-    p_rec.add_argument("--meta-json", type=Path, required=True, help="JSON list of selected papers")
+    p_rec = sub.add_parser(
+        "record",
+        help="Record delivered papers/news into seen_papers.json and auto-delete cached PDFs",
+    )
+    p_rec.add_argument("--meta-json", type=Path, required=True, help="JSON list of selected items")
     p_rec.add_argument("--digest-file", required=True, help="Path to generated digest markdown")
+    p_rec.add_argument("--keep-cache", action="store_true", help="Do not auto-delete cached PDFs")
 
+    sub.add_parser("cleanup", help="Delete cached PDFs and extracted text in cache/fulltext")
     sub.add_parser("config", help="Print resolved runtime config summary")
     return parser
 
@@ -767,7 +848,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if res["ok"] else 2
 
     if args.command == "record":
-        res = run_record(cfg, args.meta_json, args.digest_file)
+        res = run_record(cfg, args.meta_json, args.digest_file, auto_cleanup=not args.keep_cache)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.command == "cleanup":
+        res = run_cleanup(cfg)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
 

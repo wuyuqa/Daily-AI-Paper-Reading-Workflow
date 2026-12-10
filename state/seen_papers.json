@@ -70,6 +70,76 @@
       "role": "frontier_hot",
       "digest_date": "2026-12-10",
       "digest_file": "digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2608.06088",
+      "title": "IcFuzz: Fuzzing Isaac Sim with Semantic Stage Guidance and Multi-level Mutation",
+      "doi": "10.1145/3832783.3837550",
+      "arxiv_id": "2608.06088",
+      "venue": "IEEE/ACM International Conference on Automated Software Engineering (ASE)",
+      "role": "core_top_venue",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2612.10080",
+      "title": "PhysicalHarm: Safety Testing of Foundation Models for Robotics",
+      "doi": "",
+      "arxiv_id": "2612.10080",
+      "venue": "arXiv (cs.RO)",
+      "role": "core_recent",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2611.22773",
+      "title": "Guarded Swarms in the Loop: A ROS 2/PX4 Digital Twin for Hybrid Digital-Analog Coordination of UAV/UGV Swarms",
+      "doi": "",
+      "arxiv_id": "2611.22773",
+      "venue": "arXiv (cs.CR)",
+      "role": "core_recent_brief",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2611.17761",
+      "title": "Inferring Sensitive Events in Multi-Mode Cyber-Physical Systems via Scheduling Side Channels",
+      "doi": "",
+      "arxiv_id": "2611.17761",
+      "venue": "arXiv (cs.CR)",
+      "role": "core_recent_brief",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2612.13899",
+      "title": "CaP-Safe: Benchmarking Adversarial Robustness of Agent-Generated Robot Programs",
+      "doi": "",
+      "arxiv_id": "2612.13899",
+      "venue": "arXiv (cs.RO)",
+      "role": "core_recent_brief",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2612.00978",
+      "title": "Kairos3.2: Steerability-Centric Scaling of World-Action Pretraining for Reliable Embodied Agents",
+      "doi": "",
+      "arxiv_id": "2612.00978",
+      "venue": "HuggingFace Daily Papers",
+      "role": "frontier_hot",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2612.14607",
+      "title": "SpatialRT: Over 200x Acceleration for Photorealistic Embodied Simulation",
+      "doi": "",
+      "arxiv_id": "2612.14607",
+      "venue": "arXiv (cs.LG)",
+      "role": "frontier_hot",
+      "digest_date": "2026-12-10",
+      "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
     }
   ]
 }
