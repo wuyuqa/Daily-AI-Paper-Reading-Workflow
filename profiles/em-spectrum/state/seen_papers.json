@@ -99,6 +99,105 @@
       "role": "frontier_llm",
       "digest_date": "2026-12-10",
       "digest_file": "profiles/em-spectrum/digests/2026-12-10.md"
+    },
+    {
+      "id": "arxiv:2609.02916",
+      "title": "Deep Learning-Assisted UAV Localization Framework for Post-Disaster Search and Rescue Missions",
+      "doi": "10.1109/taes.2026.3687527",
+      "arxiv_id": "2609.02916",
+      "url": "https://arxiv.org/abs/2609.02916",
+      "venue": "IEEE Transactions on Aerospace and Electronic Systems (TAES, 2026)",
+      "role": "core_top_venue",
+      "digest_date": "2026-12-11",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-11.md"
+    },
+    {
+      "id": "arxiv:2612.04249",
+      "title": "Crowdsourced Multi-Jammer Tracking in Urban Canyons with Learned Detection and Random Finite Set Filtering",
+      "doi": "",
+      "arxiv_id": "2612.04249",
+      "url": "https://arxiv.org/abs/2612.04249",
+      "venue": "arXiv (eess.SP, Submitted to IEEE TAES, 2026-12)",
+      "role": "core_recent",
+      "digest_date": "2026-12-11",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-11.md"
+    },
+    {
+      "id": "arxiv:2610.11960",
+      "title": "Estimation with Quantized Parameter Side-Information",
+      "doi": "",
+      "arxiv_id": "2610.11960",
+      "url": "https://arxiv.org/abs/2610.11960",
+      "venue": "arXiv (cs.IT, 2026-10)",
+      "role": "core_recent",
+      "digest_date": "2026-12-11",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-11.md"
+    },
+    {
+      "id": "news:silvus-fasst6000-aoc-2026-12-10",
+      "title": "Spectrum sensor for tactical signals intelligence showcased by Silvus",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://militaryembedded.com/radar-ew/sigint/spectrum-sensor-for-tactical-signals-intelligence-showcased-by-silvus",
+      "venue": "Military Embedded Systems",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-11",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-11.md"
+    },
+    {
+      "id": "news:bae-shadow-ew-aoc-2026-12-10",
+      "title": "Compact EW systems for small airborne platforms demonstrated by BAE Systems",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://militaryembedded.com/radar-ew/sensors/compact-ew-systems-for-small-airborne-platforms-demonstrated-by-bae-systems",
+      "venue": "Military Embedded Systems",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-11",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-11.md"
+    },
+    {
+      "id": "news:leonardo-sovereign-hunter-2026-12-09",
+      "title": "Sovereign Hunter trials innovative UK autonomous tech",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://uk.leonardo.com/en/news-and-stories-detail/-/detail/sovereign-hunter-trials-innovative-uk-autonomous-tech",
+      "venue": "Leonardo UK",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-11",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-11.md"
+    },
+    {
+      "id": "arxiv:2612.11463",
+      "title": "CausalViT: A Native Causal Vision Encoder at Million-Token Scale",
+      "doi": "",
+      "arxiv_id": "2612.11463",
+      "url": "https://huggingface.co/papers/2612.11463",
+      "venue": "HuggingFace Daily Papers",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-11",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-11.md"
+    },
+    {
+      "id": "arxiv:2612.15352",
+      "title": "Robot Daily Exam: Benchmarking Self-Improving Robot-Use Agents in Daily Work",
+      "doi": "",
+      "arxiv_id": "2612.15352",
+      "url": "https://huggingface.co/papers/2612.15352",
+      "venue": "HuggingFace Daily Papers",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-11",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-11.md"
+    },
+    {
+      "id": "gh:headroomlabs-ai/headroom",
+      "title": "headroomlabs-ai/headroom: Context Compression for LLM Agents",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://github.com/headroomlabs-ai/headroom",
+      "venue": "GitHub Open Source",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-11",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-11.md"
     }
   ]
 }
