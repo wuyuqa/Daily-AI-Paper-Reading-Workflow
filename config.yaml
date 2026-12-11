@@ -1,4 +1,4 @@
-# Daily Embodied AI / ROS2 / DDS Logic Vulnerability Mining & Patching Digest (v2.3)
+# Daily Embodied AI / ROS2 / DDS Logic Vulnerability Mining & Fuzzing Digest (v2.5)
 
 profile:
   name: "具身智能逻辑漏洞挖掘FUZZ（ROS2 / DDS）与漏洞修补"
@@ -11,14 +11,15 @@ quotas:
   frontier_embodied_news: 3
   frontier_llm_news: 3
   candidates_per_bucket: 28
-  # 严格限制 Tier 2（方法迁移）在候选池中的兜底名额；当 Tier 1 充足时几乎不展示 Tier 2
+  # 严格限制 Tier 2（强 Fuzzing 协议/逻辑洞方法迁移）在候选池中的兜底名额；当主攻 Tier 1 充足时直接清零 Tier 2
   max_tier2_fallback: 3
   tier1_sufficient_count: 8
 
-# Bucket A: 近 1 年顶会（1 篇精读：绝对优先 Tier 1 ROS2/DDS/具身/机器人漏洞挖掘与修补，不足先放宽至近 2 年找 Tier 1，实在没有才用 Tier 2 兜底）
+# Bucket A: 近 1~3 年顶会（1 篇精读：先查主攻双硬门槛，宁可按 1年→2年→3年 纵向深挖主攻，绝不横向扩到非 Fuzz 偏题论文）
 core_top_venue:
   lookback_days: 365
   relaxed_lookback_days: 730
+  lookback_stages_days: [365, 730, 1095]
   min_tier1_before_relax: 5
   top_venues:
     # Security Big 4 + Top Security
@@ -59,25 +60,26 @@ core_top_venue:
     - "IJRR"
     - "TRO"
     - "IEEE Transactions on Robotics"
-  # Tier 1: Direct ROS2 / DDS / Embodied AI / Robotics / Autopilot logic vulnerability mining & patching
+  # Tier 1: Direct ROS2 / DDS / RTPS / Embodied / Robotics / Autopilot Fuzzing & Software Logic Vulnerability Mining / Repair
   tier1_queries:
-    - "ROS2 fuzzing OR ROS 2 vulnerability OR ROS2 security bug OR SROS2 vulnerability OR ROS2 logic bug"
-    - "\"Data Distribution Service\" vulnerability OR \"Fast DDS\" OR \"Cyclone DDS\" OR RTPS fuzzing OR eProsima vulnerability OR Zenoh vulnerability"
-    - "embodied AI vulnerability OR embodied agent logic bug OR robot logic bug OR robotic fuzzing OR robot software testing"
-    - "autonomous driving fuzzing OR Autoware vulnerability OR Nav2 bug OR MoveIt bug OR Isaac Sim fuzzing OR robotic vehicle fuzzing"
-    - "PX4 fuzzing OR ArduPilot logic bug OR MAVLink vulnerability OR UAV logic flaw OR drone autopilot vulnerability"
-    - "robotic vulnerability repair OR robot software repair OR CPS patch verification OR autopilot bug repair"
-  # Tier 2: Emergency fallback only (narrow stateful/logic vuln mining & automated patching)
+    - "ROS2 fuzzing OR \"ROS 2\" fuzzing OR ROS2 vulnerability OR SROS2 vulnerability OR ROS2 logic bug"
+    - "\"Data Distribution Service\" fuzzing OR vulnerability OR \"Fast DDS\" OR \"Cyclone DDS\" OR RTPS fuzzing OR eProsima OR Zenoh"
+    - "robotic fuzzing OR robot fuzzing OR \"robot software\" bug OR \"embodied\" fuzzing OR \"logic bug\" robot"
+    - "autonomous driving fuzzing OR Autoware fuzzing OR Apollo fuzzing OR Nav2 bug OR MoveIt bug OR \"Isaac Sim\" fuzzing OR Gazebo fuzzing"
+    - "PX4 fuzzing OR ArduPilot fuzzing OR MAVLink fuzzing OR UAV \"logic bug\" OR drone autopilot fuzzing"
+    - "robot software \"automated repair\" OR robotic \"vulnerability repair\" OR CPS \"patch verification\" OR autopilot \"bug repair\""
+  # Tier 2: Emergency fallback ONLY (strictly Fuzzing / protocol state-machine fuzzing / logic bug fuzzing / automated patching)
   tier2_queries:
-    - "stateful protocol fuzzing OR logic vulnerability fuzzing OR semantic bug fuzzing"
-    - "automated vulnerability repair OR security patch generation verification"
+    - "\"stateful fuzzing\" OR \"protocol fuzzing\" OR \"logic bug\" fuzzing OR \"semantic fuzzing\""
+    - "\"LLM\" fuzzing vulnerability OR \"automated vulnerability repair\" OR \"patch generation\""
   crossref_queries:
-    - "ROS2 ROS 2 vulnerability fuzzing security bug"
-    - "Data Distribution Service Fast DDS Cyclone DDS RTPS vulnerability"
-    - "embodied robot robotic vehicle fuzzing logic bug vulnerability"
-    - "autonomous driving Autoware Apollo fuzzing logic bug vulnerability"
-    - "PX4 ArduPilot MAVLink UAV drone fuzzing logic flaw vulnerability"
-    - "robotic software cyber-physical automated repair patch verification"
+    - "ROS2 ROS 2 fuzzing vulnerability logic bug security"
+    - "Data Distribution Service Fast DDS Cyclone DDS RTPS fuzzing vulnerability"
+    - "robotic vehicle robot software embodied fuzzing logic bug"
+    - "autonomous driving Autoware Apollo Gazebo Isaac Sim fuzzing"
+    - "PX4 ArduPilot MAVLink UAV drone fuzzing logic flaw"
+    - "robot software cyber-physical automated repair bug detection oracle"
+  # 严格限定 USENIX Security 抓取词，聚焦 ROS2/DDS/机器人/无人车/飞控与 Fuzzing/逻辑漏洞，不再拉入无关硬件总线/取证论文
   usenix_keywords:
     - "ros2"
     - "ros 2"
@@ -87,30 +89,28 @@ core_top_venue:
     - "cyclone dds"
     - "rtps"
     - "zenoh"
-    - "robot"
-    - "robotic"
-    - "embodied"
-    - "autonomous driving"
-    - "autonomous vehicle"
     - "autoware"
     - "nav2"
     - "moveit"
     - "px4"
     - "ardupilot"
     - "mavlink"
-    - "drone"
-    - "uav"
-    - "cyber-physical"
+    - "robotic"
+    - "robot"
+    - "autonomous driving"
+    - "autonomous vehicle"
     - "stateful fuzzing"
     - "protocol fuzzing"
     - "logic bug"
     - "logic flaw"
     - "logic vulnerability"
+    - "fuzzer"
 
-# Bucket B: 近期最新高质论文（2 篇精读：绝对优先近 30~90 天 Tier 1；不足自动放宽至 180 天深挖 Tier 1，尽量不用 Tier 2）
+# Bucket B: 近期主攻高质论文（2 篇精读：先查近 90 天主攻，不够自动按 90天→180天→365天 纵向深挖主攻，绝不横向凑非 Fuzz 论文）
 core_recent:
   lookback_days: 90
   relaxed_lookback_days: 180
+  lookback_stages_days: [90, 180, 365]
   min_tier1_before_relax: 6
   preferred_recent_days: 30
   arxiv_categories:
@@ -118,20 +118,20 @@ core_recent:
     - "cs.RO"
     - "cs.SE"
     - "cs.SY"
-  # 注意：禁止在 arXiv 检索中使用裸 "patch" / "repair"，避免命中 ViT image patch 与硬件机械维修噪声；保持短查询防 arXiv 超时
+  # 短查询防 arXiv 超时；强锚定 Fuzzing / 逻辑漏洞 / 软件缺陷检测 / 自动修补（杜绝 bare attack / patch 噪声）
   tier1_arxiv_queries:
-    - "(abs:ROS2 OR abs:\"ROS 2\" OR abs:SROS2 OR abs:\"Fast DDS\" OR abs:\"Cyclone DDS\" OR abs:RTPS OR abs:Nav2 OR abs:Autoware) AND (vulnerability OR fuzzing OR fuzzer OR bug OR exploit OR repair)"
-    - "(abs:\"embodied AI\" OR abs:\"embodied agent\" OR ti:robot OR ti:robotic OR abs:\"autonomous driving\" OR abs:PX4 OR abs:ArduPilot) AND (fuzzing OR fuzzer OR \"logic bug\" OR \"logic flaw\" OR \"vulnerability\" OR \"program repair\")"
-    - "(abs:ROS2 OR abs:\"ROS 2\" OR abs:DDS OR abs:Autoware OR abs:PX4 OR abs:\"robotic vehicle\" OR abs:\"cyber-physical\") AND (\"stateful fuzzing\" OR \"protocol fuzzing\" OR \"test oracle\" OR \"behavioral oracle\" OR \"patch verification\")"
-  # 仅作为极少数情况的最后兜底
+    - "(abs:ROS2 OR abs:\"ROS 2\" OR abs:SROS2 OR abs:\"Fast DDS\" OR abs:\"Cyclone DDS\" OR abs:RTPS OR abs:Nav2 OR abs:Autoware) AND (fuzzing OR fuzzer OR vulnerability OR \"logic bug\" OR \"software bug\" OR \"program repair\")"
+    - "(abs:robot OR abs:robotic OR abs:embodied OR abs:\"autonomous driving\" OR abs:PX4 OR abs:ArduPilot OR abs:Gazebo OR abs:\"Isaac Sim\") AND (fuzzing OR fuzzer OR \"logic bug\" OR \"logic flaw\" OR \"bug detection\" OR \"program repair\")"
+    - "(abs:ROS2 OR abs:\"ROS 2\" OR abs:DDS OR abs:Autoware OR abs:PX4 OR abs:ArduPilot OR abs:\"robotic vehicle\" OR abs:\"cyber-physical\") AND (\"stateful fuzzing\" OR \"protocol fuzzing\" OR \"test oracle\" OR \"behavioral oracle\" OR \"vulnerability discovery\")"
+  # 仅作为极端稀缺时的强 Fuzzing 兜底
   tier2_arxiv_queries:
-    - "(ti:fuzzing OR ti:fuzzer OR abs:\"stateful fuzzing\" OR abs:\"protocol fuzzing\" OR abs:\"logic vulnerability\" OR abs:\"logic bug\") AND (\"protocol\" OR \"state machine\" OR \"oracle\" OR \"program repair\" OR \"vulnerability repair\")"
+    - "(ti:fuzzing OR ti:fuzzer OR abs:\"stateful fuzzing\" OR abs:\"protocol fuzzing\" OR abs:\"logic bug\") AND (protocol OR \"state machine\" OR oracle OR \"vulnerability discovery\" OR \"program repair\")"
   tier1_openalex_queries:
-    - "ROS2 vulnerability OR ROS 2 fuzzing OR \"Data Distribution Service\" vulnerability OR Fast DDS OR Cyclone DDS"
-    - "embodied AI vulnerability OR robot logic bug OR robotic fuzzing OR autonomous driving fuzzing OR PX4 fuzzing"
-    - "robot software automated repair OR robotic vulnerability repair OR CPS patch verification"
+    - "ROS2 fuzzing OR \"ROS 2\" vulnerability OR \"Fast DDS\" OR \"Cyclone DDS\" OR RTPS fuzzing"
+    - "robotic fuzzing OR autonomous driving fuzzing OR PX4 fuzzing OR ArduPilot fuzzing OR \"logic bug\" robot"
+    - "robot software \"program repair\" OR \"automated repair\" OR \"behavioral oracle\" fuzzing"
   tier2_openalex_queries:
-    - "stateful protocol fuzzing OR logic vulnerability detection OR automated vulnerability repair"
+    - "\"stateful fuzzing\" OR \"protocol fuzzing\" OR \"logic bug\" fuzzing OR \"automated vulnerability repair\""
 
 # Bucket C: 末尾简报信号源（不仅限于论文：HackerNews + GitHub 热门开源 + HuggingFace Daily Papers，再由 Agent 配合网页搜索补全全网近 1~3 天重磅发布）
 frontier_briefing:
@@ -177,9 +177,11 @@ frontier_briefing:
     - "ros2"
     - "llm agent"
 
-# 相关性加权词表（核心 ROS2/DDS/具身 最高权 + 安全/找洞/修补硬门槛 + 大幅压低 Tier 2 方法迁移权重 + 严厉降权纯防御架构/沙箱/TEE/物理欺骗/综述/非安全视觉工程）
+# 相关性双硬门槛加权词表：
+#   Axis 1（目标系统）：ROS2 / DDS / RTPS / 具身/机器人/自动驾驶/飞控软件栈
+#   Axis 2（核心方法）：Fuzzing / 模糊测试 / 软件逻辑漏洞挖掘 / 自动修补（剔除纯 VLA 对抗、CBF 控制滤波器、CAN 总线形式化验证等非 Fuzz 噪声）
 scoring:
-  # 主攻核心直击词（额外叠加高额加分，确保 ROS2 / DDS / 具身核心论文稳居榜首）
+  # 主攻核心直击词（ROS2 / DDS / RTPS / 核心具身与机器人软件栈）
   core_ros2_dds_terms:
     - "ros2"
     - "ros 2"
@@ -199,10 +201,22 @@ scoring:
     - "autoware"
     - "isaac sim"
     - "gazebo"
-    - "embodied ai"
-    - "embodied agent"
     - "robot software"
-  # 域内 Tier 1 目标词（具身 / 机器人 / 自动驾驶 / 无人机飞控 / CPS）
+  # 强 Fuzzing 核心额外加分项（确保真正的 Fuzzing / 模糊测试论文稳居榜首）
+  fuzzing_focus_terms:
+    - "fuzzing"
+    - "fuzzer"
+    - "fuzz"
+    - "stateful fuzzing"
+    - "protocol fuzzing"
+    - "directed fuzzing"
+    - "semantic fuzzing"
+    - "coverage-guided"
+    - "grammar-based fuzz"
+    - "llm-driven fuzz"
+    - "behavioral oracle"
+    - "test oracle"
+  # 域内 Tier 1 目标词（ROS2 / DDS / 具身 / 机器人 / 自动驾驶 / 飞控软件栈）
   tier1_target_terms:
     - "ros2"
     - "ros 2"
@@ -237,15 +251,18 @@ scoring:
     - "mavlink"
     - "autopilot"
     - "cyber-physical"
-  # 安全/漏洞挖掘/逻辑缺陷/软件测试/自动修补硬信号词（若论文一条都未命中，则视为非安全纯工程/纯算法并重罚剔除）
+  # Axis 2 硬门槛：必须命中 Fuzzing / 软件逻辑漏洞挖掘 / 软件缺陷分析 / 自动修补（移除泛化的 attack / backdoor / safety testing！）
   security_bug_terms:
-    - "vulnerability"
-    - "vulnerabilities"
     - "fuzzing"
     - "fuzzer"
     - "fuzz"
+    - "stateful fuzzing"
+    - "protocol fuzzing"
+    - "directed fuzzing"
+    - "semantic fuzzing"
     - "logic bug"
     - "logic flaw"
+    - "logic vulnerability"
     - "logic error"
     - "semantic bug"
     - "security bug"
@@ -253,7 +270,9 @@ scoring:
     - "bug detection"
     - "bug discovery"
     - "bug finding"
-    - "exploit"
+    - "vulnerability discovery"
+    - "vulnerability detection"
+    - "vulnerability mining"
     - "cve"
     - "zero-day"
     - "0-day"
@@ -266,18 +285,15 @@ scoring:
     - "security patch"
     - "test oracle"
     - "behavioral oracle"
-    - "safety violation"
     - "specification violation"
-    - "misbehavior"
     - "symbolic execution"
+    - "concolic"
     - "static analysis"
     - "taint analysis"
-    - "red-teaming"
-    - "security testing"
-    - "safety testing"
-    - "attack"
-    - "backdoor"
-    - "misconfiguration"
+    - "fault injection"
+    - "use-after-free"
+    - "buffer overflow"
+    - "memory corruption"
   high_priority_terms:
     - "ros2"
     - "ros 2"
@@ -285,14 +301,14 @@ scoring:
     - "fast dds"
     - "cyclone dds"
     - "rtps"
-    - "logic vulnerability"
-    - "logic bug"
-    - "logic flaw"
-    - "semantic bug"
     - "stateful fuzzing"
     - "protocol fuzzing"
     - "fuzzing"
     - "fuzzer"
+    - "logic vulnerability"
+    - "logic bug"
+    - "logic flaw"
+    - "semantic bug"
     - "vulnerability discovery"
     - "vulnerability detection"
     - "bug discovery"
@@ -302,28 +318,31 @@ scoring:
     - "automated repair"
     - "patch generation"
     - "patch verification"
-    - "oracle"
+    - "behavioral oracle"
+    - "test oracle"
   medium_priority_terms:
     - "vulnerability"
-    - "exploit"
     - "static analysis"
     - "symbolic execution"
     - "taint"
     - "program slicing"
     - "state machine"
     - "middleware"
-    - "embodied"
     - "autoware"
     - "isaac sim"
+    - "gazebo"
     - "nav2"
     - "px4"
     - "ardupilot"
     - "mavlink"
+    - "scenario generation"
+    - "crash"
   tier1_bonus: 14.0
-  core_ros2_dds_bonus: 12.0
+  core_ros2_dds_bonus: 14.0
+  fuzzing_focus_bonus: 12.0
   tier2_penalty: 10.0
-  missing_security_signal_penalty: 35.0
-  negative_term_penalty: 18.0
+  missing_security_signal_penalty: 40.0
+  negative_term_penalty: 20.0
   negative_terms:
     # 综述与无关医学噪声
     - "survey"
@@ -335,12 +354,37 @@ scoring:
     - "drug delivery"
     - "dentistry"
     - "dental"
+    # 排除非 Fuzz 的 VLA 视觉/物理环境对抗攻击、提示词注入、后门、立体视觉对抗
+    - "adversarial attack"
+    - "adversarial patch"
+    - "adversarial perturbation"
+    - "universal adversarial"
+    - "environment-only attack"
+    - "prompt injection"
+    - "backdoor attack"
+    - "backdoor attacks"
+    - "trojan"
+    - "mirror test"
+    - "mirror attack"
+    - "stereo vision"
+    - "depth estimation"
+    - "jailbreaking"
+    - "jailbreak"
+    # 排除控制理论安全滤波器（CBF）对抗与低层车载总线纯形式化验证/取证
+    - "safety filter"
+    - "control barrier function"
+    - "can xl"
+    - "can bus"
+    - "controller area network"
+    - "forensic investigation"
+    - "side channel"
+    - "side-channel"
     # 非安全纯硬件/视觉/迁移工程噪声
     - "disassembly and repair"
     - "visual tokens"
     - "point cloud registration"
     - "object grounding"
-    # 纯防御架构 / 隔离沙箱 / TEE / 物理信号欺骗（按用户要求降权排除）
+    # 纯防御架构 / 隔离沙箱 / TEE / 物理信号欺骗
     - "application sandboxes"
     - "sandbox"
     - "enclave"
@@ -354,10 +398,7 @@ scoring:
     - "ultrasonic"
     - "laser spoofing"
     - "gps spoofing"
-    - "mirror attack"
     - "physical adversarial"
-    - "jailbreaking"
-    - "jailbreak"
 
 undermind:
   enabled: true

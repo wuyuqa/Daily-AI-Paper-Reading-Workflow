@@ -499,5 +499,54 @@ def test_named_profile_config_isolation_and_domain_signal_gate(tmp_path: Path, m
     assert [p.id for p in res] == ["doi:10.1109/tccn.2026.1"]
 
 
+def test_fuzzing_dual_gate_and_multistage_lookback() -> None:
+    from src.paper_digest import _parse_lookback_stages
+
+    assert _parse_lookback_stages({"lookback_stages_days": [365, 730, 1095]}, 365, 730) == [365, 730, 1095]
+    assert _parse_lookback_stages({"lookback_days": 90, "relaxed_lookback_days": 180}, 90, 180) == [90, 180]
+
+    cfg = load_config()
+    scoring_cfg = cfg["scoring"]
+    empty_seen = build_seen_index({"version": 1, "papers": []})
+
+    p_ros2_fuzz = PaperCandidate(
+        id="doi:10.1145/ros2fuzz.2026",
+        title="DDSFuzz: Stateful Protocol Fuzzing for ROS 2 Fast DDS Logic Bugs",
+        abstract="Fuzzing Fast DDS and ROS2 middleware uncovers 9 logic flaws using a behavioral oracle.",
+        is_top_venue=True,
+        published_date="2026-08-01",
+    )
+    p_vla_trap = PaperCandidate(
+        id="arxiv:2611.99901",
+        title="EnvTrap: Revealing the Environment-Only Attack Surface in Embodied AI",
+        abstract="Moving objects triggers adversarial failures in embodied VLA agents.",
+        published_date="2026-11-23",
+    )
+    p_cbf_filter = PaperCandidate(
+        id="arxiv:2610.99902",
+        title="Not an Accident: Exploiting Safety Filter Inadequacy in Humanoid Robots",
+        abstract="Bypassing control barrier function safety filters on humanoid robots.",
+        published_date="2026-10-20",
+    )
+    p_can_xl = PaperCandidate(
+        id="usenix26:canxl",
+        title="A Formal Security Analysis of CAN XL",
+        abstract="Formal verification of CAN XL automotive bus using model checking.",
+        is_top_venue=True,
+        published_date="2026-08-01",
+    )
+
+    merged = merge_and_dedupe(
+        [p_vla_trap, p_cbf_filter, p_can_xl, p_ros2_fuzz],
+        seen_index=empty_seen,
+        scoring_cfg=scoring_cfg,
+        limit=10,
+        today=date(2026, 12, 11),
+        tag_tiers=True,
+    )
+    assert [p.id for p in merged] == ["doi:10.1145/ros2fuzz.2026"]
+
+
+
 
 

@@ -261,6 +261,39 @@
       "role": "frontier_llm",
       "digest_date": "2026-12-10",
       "digest_file": "/home/wuyuqa/knowledgement/digests/2026-12-10.md"
+    },
+    {
+      "id": "usenix26:aformalsecurityanalysisofcanxl",
+      "title": "A Formal Security Analysis of CAN XL",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://www.usenix.org/conference/usenixsecurity26/presentation/tang-zhaozhou",
+      "venue": "USENIX Security 2026",
+      "role": "core_top_venue",
+      "digest_date": "2026-12-11",
+      "digest_file": "digests/2026-12-11.md"
+    },
+    {
+      "id": "arxiv:2610.31923",
+      "title": "Not an Accident: Exploiting Safety Filter Inadequacy in Humanoid Robots",
+      "doi": "",
+      "arxiv_id": "2610.31923",
+      "url": "https://arxiv.org/abs/2610.31923",
+      "venue": "arXiv (cs.RO)",
+      "role": "core_recent",
+      "digest_date": "2026-12-11",
+      "digest_file": "digests/2026-12-11.md"
+    },
+    {
+      "id": "arxiv:2611.30004",
+      "title": "EnvTrap: Revealing the Environment-Only Attack Surface in Embodied AI via Consequence-Blind Action Execution",
+      "doi": "",
+      "arxiv_id": "2611.30004",
+      "url": "https://arxiv.org/abs/2611.30004",
+      "venue": "NeurIPS 2026 / arXiv",
+      "role": "core_recent",
+      "digest_date": "2026-12-11",
+      "digest_file": "digests/2026-12-11.md"
     }
   ]
 }

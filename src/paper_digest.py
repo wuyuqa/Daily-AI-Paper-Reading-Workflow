@@ -245,6 +245,7 @@ def score_candidate(
     core_focus_bonus = float(
         scoring_cfg.get("core_focus_bonus", scoring_cfg.get("core_ros2_dds_bonus", 12.0))
     )
+    fuzzing_focus_bonus = float(scoring_cfg.get("fuzzing_focus_bonus", 10.0))
     tier2_penalty = float(scoring_cfg.get("tier2_penalty", 10.0))
     missing_signal_penalty = float(
         scoring_cfg.get(
@@ -268,7 +269,11 @@ def score_candidate(
     elif paper.tier == "tier2":
         score -= tier2_penalty
 
-    if not has_required_signal:
+    if has_required_signal:
+        fuzz_terms = scoring_cfg.get("fuzzing_focus_terms", [])
+        if fuzz_terms and any(t.lower() in haystack for t in fuzz_terms):
+            score += fuzzing_focus_bonus
+    else:
         score -= missing_signal_penalty
 
     for term in scoring_cfg.get("high_priority_terms", []):
@@ -378,6 +383,21 @@ def merge_and_dedupe(
     return merged[:limit]
 
 
+def _parse_lookback_stages(
+    bucket_cfg: dict[str, Any],
+    default_initial: int,
+    default_relaxed: int,
+) -> list[int]:
+    raw_stages = bucket_cfg.get("lookback_stages_days")
+    if isinstance(raw_stages, list) and raw_stages:
+        stages = sorted({int(x) for x in raw_stages if int(x) > 0})
+        if stages:
+            return stages
+    initial = int(bucket_cfg.get("lookback_days", default_initial))
+    relaxed = int(bucket_cfg.get("relaxed_lookback_days", default_relaxed))
+    return sorted({initial, relaxed})
+
+
 async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
     today = resolve_today(cfg)
     paths_cfg = cfg.get("paths", {})
@@ -393,8 +413,8 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
 
     top_cfg = cfg.get("core_top_venue", {})
     top_venues = top_cfg.get("top_venues", [])
-    top_days = int(top_cfg.get("lookback_days", 365))
-    relaxed_days = int(top_cfg.get("relaxed_lookback_days", 730))
+    top_stages = _parse_lookback_stages(top_cfg, 365, 730)
+    top_days = top_stages[0]
     min_tier1_top_relax = int(
         top_cfg.get("min_tier1_before_relax", top_cfg.get("min_candidates_before_relax", 5))
     )
@@ -402,8 +422,8 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
     top_queries = top_tier1_queries + top_cfg.get("tier2_queries", [])
 
     rec_cfg = cfg.get("core_recent", {})
-    rec_days = int(rec_cfg.get("lookback_days", 90))
-    rec_relaxed_days = int(rec_cfg.get("relaxed_lookback_days", 180))
+    rec_stages = _parse_lookback_stages(rec_cfg, 90, 180)
+    rec_days = rec_stages[0]
     min_tier1_rec_relax = int(rec_cfg.get("min_tier1_before_relax", 6))
     rec_tier1_arxiv_queries = rec_cfg.get("tier1_arxiv_queries", [])
     rec_tier2_arxiv_queries = rec_cfg.get("tier2_arxiv_queries", [])
@@ -571,8 +591,9 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
 
         promoted_top = _extract_promoted_top(arxiv_tier1_1y)
 
+        top_pool = list(oa_top + cr_top + usenix_top + promoted_top)
         top_candidates = merge_and_dedupe(
-            oa_top + cr_top + usenix_top + promoted_top,
+            top_pool,
             seen_index=seen_index,
             scoring_cfg=scoring_cfg,
             limit=per_bucket,
@@ -582,11 +603,15 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             tier1_sufficient_count=tier1_sufficient,
         )
 
-        # Relax Bucket A based on Tier 1 count (not total count!) so we dig into 2-year Tier 1 before using Tier 2
+        # Multi-stage vertical relaxation for Bucket A (e.g. 1y -> 2y -> 3y) on Tier 1 count before touching Tier 2
+        top_window_days = top_days
         window_relaxed = False
-        if sum(1 for p in top_candidates if p.tier == "tier1") < min_tier1_top_relax:
+        for stage_days in top_stages[1:]:
+            if sum(1 for p in top_candidates if p.tier == "tier1") >= min_tier1_top_relax:
+                break
             window_relaxed = True
-            relaxed_since = today - timedelta(days=relaxed_days)
+            top_window_days = stage_days
+            relaxed_since = today - timedelta(days=stage_days)
             oa_relax_task = fetch_openalex(
                 client,
                 top_tier1_queries,
@@ -623,7 +648,7 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
                 categories=rec_cfg.get("arxiv_categories", []),
                 since_date=relaxed_since,
                 bucket="core_top_venue",
-                max_results=40,
+                max_results=50,
             )
             (
                 (oa_relax, err_r1),
@@ -638,8 +663,9 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             )
             errors.extend(err_r1 + err_r2 + err_r3 + err_r4)
             promoted_relax = _extract_promoted_top(arxiv_relax_top)
+            top_pool.extend(oa_relax + cr_relax + usenix_relax + promoted_relax)
             top_candidates = merge_and_dedupe(
-                oa_top + cr_top + usenix_top + promoted_top + oa_relax + cr_relax + usenix_relax + promoted_relax,
+                top_pool,
                 seen_index=seen_index,
                 scoring_cfg=scoring_cfg,
                 limit=per_bucket,
@@ -649,8 +675,9 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
                 tier1_sufficient_count=tier1_sufficient,
             )
 
+        rec_pool = list(arxiv_rec + oa_rec)
         recent_candidates = merge_and_dedupe(
-            arxiv_rec + oa_rec,
+            rec_pool,
             seen_index=seen_index,
             scoring_cfg=scoring_cfg,
             limit=per_bucket,
@@ -660,12 +687,27 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
             tier1_sufficient_count=tier1_sufficient,
         )
 
-        # Relax Bucket B (Tier 1 only) to 180 days if recent 90-day Tier 1 pool is thin
+        # Multi-stage vertical relaxation for Bucket B (e.g. 90d -> 180d -> 365d) on Tier 1 count
+        recent_window_days = rec_days
         recent_window_relaxed = False
-        if sum(1 for p in recent_candidates if p.tier == "tier1") < min_tier1_rec_relax:
+        for stage_days in rec_stages[1:]:
+            if sum(1 for p in recent_candidates if p.tier == "tier1") >= min_tier1_rec_relax:
+                break
             recent_window_relaxed = True
-            rec_relaxed_since = today - timedelta(days=rec_relaxed_days)
-            arxiv_rec_relax = _filter_since(arxiv_tier1_1y, rec_relaxed_since)
+            recent_window_days = stage_days
+            rec_relaxed_since = today - timedelta(days=stage_days)
+            if stage_days <= top_days:
+                arxiv_rec_relax = _filter_since(arxiv_tier1_1y, rec_relaxed_since)
+                err_rr1: list[str] = []
+            else:
+                arxiv_rec_relax, err_rr1 = await fetch_arxiv(
+                    client,
+                    rec_tier1_arxiv_queries,
+                    categories=rec_cfg.get("arxiv_categories", []),
+                    since_date=rec_relaxed_since,
+                    bucket="core_recent",
+                    max_results=60,
+                )
             oa_rec_relax, err_rr2 = await fetch_openalex(
                 client,
                 rec_tier1_oa_queries,
@@ -676,9 +718,10 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
                 require_top_venue=False,
                 api_key=oa_api_key,
             )
-            errors.extend(err_rr2)
+            errors.extend(err_rr1 + err_rr2)
+            rec_pool.extend(arxiv_rec_relax + oa_rec_relax)
             recent_candidates = merge_and_dedupe(
-                arxiv_rec + oa_rec + arxiv_rec_relax + oa_rec_relax,
+                rec_pool,
                 seen_index=seen_index,
                 scoring_cfg=scoring_cfg,
                 limit=per_bucket,
@@ -703,7 +746,9 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
         "date": today.isoformat(),
         "seen_count": len(seen_state.get("papers", [])),
         "core_top_venue_window_relaxed": window_relaxed,
+        "core_top_venue_window_days": top_window_days,
         "core_recent_window_relaxed": recent_window_relaxed,
+        "core_recent_window_days": recent_window_days,
         "counts": {
             "core_top_venue": len(top_candidates),
             "core_top_venue_tier1": sum(1 for p in top_candidates if p.tier == "tier1"),
@@ -1063,7 +1108,9 @@ def main(argv: list[str] | None = None) -> int:
                     "output": str(output_path),
                     "counts": payload["counts"],
                     "core_top_venue_window_relaxed": payload["core_top_venue_window_relaxed"],
+                    "core_top_venue_window_days": payload["core_top_venue_window_days"],
                     "core_recent_window_relaxed": payload["core_recent_window_relaxed"],
+                    "core_recent_window_days": payload["core_recent_window_days"],
                     "errors": payload["errors"],
                 },
                 ensure_ascii=False,
