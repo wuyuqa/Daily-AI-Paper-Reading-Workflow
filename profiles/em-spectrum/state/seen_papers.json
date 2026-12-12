@@ -198,6 +198,105 @@
       "role": "frontier_llm",
       "digest_date": "2026-12-11",
       "digest_file": "profiles/em-spectrum/digests/2026-12-11.md"
+    },
+    {
+      "id": "arxiv:2603.23006",
+      "title": "On the Suboptimality of Rate–Distortion-Optimal Compression: Fundamental Accuracy Limits for Distributed Localization",
+      "doi": "10.1109/lsp.2026.3678117",
+      "arxiv_id": "2603.23006",
+      "url": "https://arxiv.org/abs/2603.23006",
+      "venue": "IEEE Signal Processing Letters (2026)",
+      "role": "core_top_venue",
+      "digest_date": "2026-12-12",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-12.md"
+    },
+    {
+      "id": "arxiv:2612.17096",
+      "title": "Quantised GBP: An Information Theoretic Approach to Compression in Multi-Robot Communication",
+      "doi": "",
+      "arxiv_id": "2612.17096",
+      "url": "https://arxiv.org/abs/2612.17096",
+      "venue": "arXiv (cs.RO, 2026-12)",
+      "role": "core_recent",
+      "digest_date": "2026-12-12",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-12.md"
+    },
+    {
+      "id": "arxiv:2606.01446",
+      "title": "Spatially Distributed Task-Oriented Compression for Multi-Emitter Localization and Characterization with Spectral Overlap",
+      "doi": "10.1109/milcom67113.2026.11820260",
+      "arxiv_id": "2606.01446",
+      "url": "https://arxiv.org/abs/2606.01446",
+      "venue": "IEEE Military Communications Conference (MILCOM, 2026)",
+      "role": "core_recent",
+      "digest_date": "2026-12-12",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-12.md"
+    },
+    {
+      "id": "news:aaronia-aartos-x9-hawkt1-aoc-2026-12-11",
+      "title": "Aaronia Shows AARTOS X9 Counter-Drone Electronic Warfare System at AOC 2026",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://defencefulcrum.com/article/aaronia-aoc-2026-aartos-x9-counter-drone-electronic-warfare",
+      "venue": "Defence Fulcrum",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-12",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-12.md"
+    },
+    {
+      "id": "news:ukraine-klyn-swarm-2026-12-11",
+      "title": "Ukraine's Klyn Drone Swarm Gets Through Russian Jamming on First Combat Mission",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://united24media.com/defense-tech/ukraines-klyn-drone-swarm-gets-through-russian-jamming-on-first-combat-mission-25158",
+      "venue": "UNITED24 Media",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-12",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-12.md"
+    },
+    {
+      "id": "news:lockheed-swarmer-swarm-2026-12-10",
+      "title": "Lockheed Martin tested a drone swarm with Swarmer's participation",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://defpulse.news/en/lockheed-martin-tested-a-swarm-of-over-30-drones-with-participation-of-ukraines-swarmer/",
+      "venue": "DefPulse",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-12",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-12.md"
+    },
+    {
+      "id": "news:openai-gpt62-astra-cryoem-2026-12-10",
+      "title": "Reconstructing molecular structures with AI (GPT-6.2 Astra)",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://openai.com/index/reconstructing-molecular-structures-with-ai/",
+      "venue": "OpenAI Research",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-12",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-12.md"
+    },
+    {
+      "id": "news:google-ax-agent-executor-2026-12-10",
+      "title": "Declare AI agent workloads once and run them from your laptop to Kubernetes with AX",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://developers.googleblog.com/run-ai-agents-on-kubernetes-with-ax/",
+      "venue": "Google Developers Blog",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-12",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-12.md"
+    },
+    {
+      "id": "arxiv:2612.15230",
+      "title": "Rethinking Search Agents Beyond Weights: Harness Evolution via Recursive Self-Improvement",
+      "doi": "",
+      "arxiv_id": "2612.15230",
+      "url": "https://huggingface.co/papers/2612.15230",
+      "venue": "HuggingFace Daily Papers",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-12",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-12.md"
     }
   ]
 }
