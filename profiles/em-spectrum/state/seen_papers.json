@@ -297,6 +297,105 @@
       "role": "frontier_llm",
       "digest_date": "2026-12-12",
       "digest_file": "profiles/em-spectrum/digests/2026-12-12.md"
+    },
+    {
+      "id": "arxiv:2512.22527",
+      "title": "Compressive Toeplitz Covariance Estimation From Few-Bit Quantized Measurements With Applications to DOA Estimation",
+      "doi": "",
+      "arxiv_id": "2512.22527",
+      "url": "https://arxiv.org/abs/2512.22527",
+      "venue": "IEEE Transactions on Signal Processing (2026)",
+      "role": "core_top_venue",
+      "digest_date": "2026-12-13",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-13.md"
+    },
+    {
+      "id": "arxiv:2611.31169",
+      "title": "Adaptive Beamforming Using One-Bit Data Samples for Covariance Estimation",
+      "doi": "",
+      "arxiv_id": "2611.31169",
+      "url": "https://arxiv.org/abs/2611.31169",
+      "venue": "arXiv (eess.SP, 2026-11)",
+      "role": "core_recent",
+      "digest_date": "2026-12-13",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-13.md"
+    },
+    {
+      "id": "arxiv:2612.14530",
+      "title": "Optimal MSE Decay Exponent for Distributed State Estimation Over Gaussian Networks at High SNR",
+      "doi": "",
+      "arxiv_id": "2612.14530",
+      "url": "https://arxiv.org/abs/2612.14530",
+      "venue": "arXiv (cs.IT, 2026-12)",
+      "role": "core_recent",
+      "digest_date": "2026-12-13",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-13.md"
+    },
+    {
+      "id": "news:annapolis-blackthroat-aoc-2026-12-10",
+      "title": "Annapolis Micro Systems Introduces Direct RF Solutions with 32 GHz Instantaneous Bandwidth for SIGINT and EW Applications",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://www.everythingrf.com/news/details/23174-annapolis-micro-systems-introduces-direct-rf-solutions-with-32-ghz-instantaneous-bandwidth-for-sigint-and-ew-applications",
+      "venue": "everything RF",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-13",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-13.md"
+    },
+    {
+      "id": "news:pentagon-usaf-ew-software-aoc-2026-12-10",
+      "title": "AOC 2026: Pentagon Maps Electronic Warfare Gaps as Air Force Moves to Buy Software Separately",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://defenseexpos.com/aoc-2026-pentagon-maps-electronic-warfare-gaps-as-air-force-moves-to-buy-software-separately/",
+      "venue": "Defense Expos",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-13",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-13.md"
+    },
+    {
+      "id": "news:linht-opensource-linux-sdr-2026-12-11",
+      "title": "Open-Source Linux SDR Handheld Radio Offers All-Mode Operation (LinHT)",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://www.opensourceforu.com/2026/12/open-source-linux-sdr-handheld-radio-offers-all-mode-operation/",
+      "venue": "Open Source For You",
+      "role": "frontier_embodied",
+      "digest_date": "2026-12-13",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-13.md"
+    },
+    {
+      "id": "news:openai-gpt63-astra-2026-12-11",
+      "title": "OpenAI Launches GPT-6.3 Astra with Native Audio-Video Understanding and Persistent Reasoning",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://explainx.ai/blog/openai-gpt-6-3-astra-launch-pricing-benchmarks-december-2026",
+      "venue": "OpenAI / ExplainX",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-13",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-13.md"
+    },
+    {
+      "id": "news:google-gemini-transcribe-1-2026-12-10",
+      "title": "Google Launches Gemini Transcribe 1 Dedicated Audio Transcription Model",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://emergent.sh/news/google-launches-gemini-transcribe-1",
+      "venue": "Google / Emergent",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-13",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-13.md"
+    },
+    {
+      "id": "news:huggingface-recall-eval-2026-12-09",
+      "title": "Can Your Agent's Memory Find the Answer? Hugging Face Introduces recall-eval",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://huggingface.co/blog/recall-eval",
+      "venue": "Hugging Face Blog",
+      "role": "frontier_llm",
+      "digest_date": "2026-12-13",
+      "digest_file": "profiles/em-spectrum/digests/2026-12-13.md"
     }
   ]
 }
