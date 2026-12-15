@@ -24,7 +24,7 @@ description: Run the daily Embodied AI / ROS2 / DDS logic vulnerability mining &
    uv run python -m src.paper_digest config
    ```
    - 幂等性检查：若 `digests/<today>.md` 已存在且今天并非明确要求重跑，先检查是否已有今日归档再决定是否跳过或补发。
-3. 运行多源并发抓取（OpenAlex + Crossref + USENIX Security + arXiv + HackerNews + GitHub + HuggingFace，自动剔除历史已发论文与新闻）：
+3. 运行多源并发抓取（OpenAlex + Crossref + USENIX Security + arXiv + HackerNews + GitHub + HuggingFace；**启动时自动只读同步 Gmail 发件箱历史并合并进 `state/seen_papers.json`**，即使前一天 `git push` 失败也绝不重复推荐已发论文与新闻）：
    ```bash
    uv run python -m src.paper_digest fetch --output cache/candidates.json
    ```

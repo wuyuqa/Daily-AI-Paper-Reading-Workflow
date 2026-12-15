@@ -27,7 +27,7 @@ description: Run the daily Rate-Constrained Multi-UAV Adaptive Bit Allocation & 
    uv run python -m src.paper_digest --profile em-spectrum config
    ```
    - 幂等性检查：若 `profiles/em-spectrum/digests/<today>.md` 已存在且非明确要求重跑，先检查是否已有今日归档再决定是否跳过或补发。
-3. 运行多源并发抓取（OpenAlex + Crossref + arXiv + HackerNews + GitHub + HuggingFace，自动剔除历史已发论文与新闻）：
+3. 运行多源并发抓取（OpenAlex + Crossref + arXiv + HackerNews + GitHub + HuggingFace；**启动时自动只读同步 Gmail 发件箱历史并合并进 `profiles/em-spectrum/state/seen_papers.json`**，即使前一天 `git push` 失败也绝不重复推荐已发论文与新闻）：
    ```bash
    uv run python -m src.paper_digest --profile em-spectrum fetch --output profiles/em-spectrum/cache/candidates.json
    ```

@@ -547,6 +547,53 @@ def test_fuzzing_dual_gate_and_multistage_lookback() -> None:
     assert [p.id for p in merged] == ["doi:10.1145/ros2fuzz.2026"]
 
 
+def test_parse_gmail_digest_messages_blocks_duplicates() -> None:
+    from src.paper_digest import parse_gmail_digest_messages
+
+    sample_gmail = """--- Message 1 ---
+Subject: [论文精读] 2026-12-14 ROS2回调轨迹与自动驾驶Fuzz
+Date: Sun, 13 Dec 2026 15:03:27 -0800 (PST)
+---
+<h3>1. 【方法迁移】Enhancing ROS System Fuzzing through Callback Tracing（R2D2）</h3>
+<ul>
+<li><strong>元信息</strong>：ISSTA 2024 · <a href="https://doi.org/10.1145/3650212.3652111">论文</a> · 暂未开源</li>
+</ul>
+<h3>2. RoboDx: Repair and Diagnosis of Faults in Robot Software</h3>
+<ul>
+<li><strong>元信息</strong>：arXiv 2026-11 · <a href="https://arxiv.org/abs/2611.23816">论文</a></li>
+</ul>
+<ul>
+<li><strong><a href="https://github.com/Adyansh04/grove-g1">Unitree G1 开源 ROS 2 Jazzy 全栈框架</a></strong>：简讯正文。</li>
+</ul>
+"""
+    parsed = parse_gmail_digest_messages(sample_gmail)
+    assert len(parsed) == 3
+    assert parsed[0]["title"] == "Enhancing ROS System Fuzzing through Callback Tracing"
+    assert parsed[0]["doi"] == "10.1145/3650212.3652111"
+    assert parsed[0]["digest_date"] == "2026-12-14"
+    assert parsed[1]["arxiv_id"] == "2611.23816"
+    assert parsed[2]["url"] == "https://github.com/Adyansh04/grove-g1"
+
+    seen_idx = build_seen_index({"version": 1, "papers": parsed})
+    assert is_seen(
+        PaperCandidate(
+            id="cr:r2d2",
+            title="Enhancing ROS System Fuzzing through Callback Tracing",
+            doi="10.1145/3650212.3652111",
+        ),
+        seen_idx,
+    )
+    assert is_seen(
+        PaperCandidate(
+            id="arxiv:2611.23816",
+            title="RoboDx: Repair and Diagnosis of Faults in Robot Software",
+            arxiv_id="2611.23816",
+        ),
+        seen_idx,
+    )
+
+
+
 
 
 

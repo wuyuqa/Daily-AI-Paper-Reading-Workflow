@@ -6,6 +6,7 @@ Subcommands:
   fulltext  Download PDFs / ar5iv HTML for selected paper IDs and extract readable full text.
   record    Record delivered papers & news into state/seen_papers.json and auto-delete temporary PDFs.
   cleanup   Manually delete cached fulltext PDFs and extracted text files.
+  sync-gmail Sync previously emailed papers/news from Gmail Sent box into seen_papers.json.
   config    Print resolved runtime config (including recipient from config.local.yaml if present).
 """
 
@@ -14,9 +15,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import difflib
+import html
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -37,6 +41,7 @@ from src.sources import (
     fetch_hn_stories,
     fetch_openalex,
     fetch_usenix_security,
+    make_canonical_id,
     match_top_venue,
     normalize_arxiv_id,
     normalize_doi,
@@ -224,6 +229,186 @@ def is_seen(paper: PaperCandidate, seen_index: SeenIndex) -> bool:
     return False
 
 
+def _clean_digest_heading(raw_title: str) -> str:
+    text = html.unescape(re.sub(r"<[^>]+>", "", raw_title or ""))
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"^(?:【方法迁移】|\[方法迁移\])\s*", "", text)
+    # Strip trailing parenthetical short alias like "（R2D2）" or "(SLaFE)" so canonical title matches Crossref/arXiv
+    text = re.sub(r"\s*(?:（[^）]{1,24}）|\([A-Za-z0-9_\-]{2,18}\))\s*$", "", text).strip()
+    return text
+
+
+def parse_gmail_digest_messages(raw_output: str) -> list[dict[str, str]]:
+    """Extract delivered paper cards and frontier news items from `gmail readonly read` output."""
+    if not raw_output:
+        return []
+
+    blocks = re.split(r"(?=^--- Message \d+ ---$)", raw_output, flags=re.M)
+    items: list[dict[str, str]] = []
+
+    card_re = re.compile(
+        r"<h3[^>]*>\s*\d+\.\s*(.*?)</h3>(.*?)(?=<h[23]\b|^--- Message \d+ ---|\Z)",
+        re.S | re.I | re.M,
+    )
+    meta_li_re = re.compile(r"<li[^>]*>(.*?)</li>", re.S | re.I)
+    href_re = re.compile(r'<a[^>]+href="(https?://[^"]+)"[^>]*>(.*?)</a>', re.S | re.I)
+    news_re = re.compile(
+        r"<li[^>]*>\s*<strong[^>]*>\s*<a[^>]+href=\"(https?://[^\"]+)\"[^>]*>(.*?)</a>\s*</strong>",
+        re.S | re.I,
+    )
+    doi_url_re = re.compile(r"doi\.org/(10\.\d{4,9}/[^\s\"<>&#?]+)", re.I)
+
+    for block in blocks:
+        if not block.strip():
+            continue
+        date_match = re.search(r"Subject:.*?\b(20\d{2}-\d{2}-\d{2})\b", block)
+        if not date_match:
+            date_match = re.search(r"<h1[^>]*>.*?\b(20\d{2}-\d{2}-\d{2})\b", block)
+        digest_date = date_match.group(1) if date_match else ""
+
+        for raw_heading, card_body in card_re.findall(block):
+            title = _clean_digest_heading(raw_heading)
+            if not title:
+                continue
+
+            meta_match = meta_li_re.search(card_body)
+            meta_html = meta_match.group(1) if meta_match else card_body[:600]
+            links = href_re.findall(meta_html)
+
+            doi = ""
+            arxiv_id = ""
+            primary_url = ""
+            for url, label in links:
+                clean_url = html.unescape(url).strip()
+                label_txt = html.unescape(re.sub(r"<[^>]+>", "", label)).strip()
+                if not primary_url and ("论文" in label_txt or not primary_url):
+                    primary_url = clean_url
+                if "论文" in label_txt:
+                    primary_url = clean_url
+                if not doi:
+                    dm = doi_url_re.search(clean_url)
+                    if dm:
+                        doi = normalize_doi(dm.group(1))
+                if not arxiv_id and "arxiv.org" in clean_url.lower():
+                    arxiv_id = normalize_arxiv_id(clean_url)
+
+            cid = make_canonical_id(title, doi=doi, arxiv_id=arxiv_id, fallback_prefix="gmail")
+            items.append(
+                {
+                    "id": cid,
+                    "title": title,
+                    "doi": doi,
+                    "arxiv_id": arxiv_id,
+                    "url": primary_url,
+                    "venue": "Gmail Sent Sync",
+                    "role": "gmail_sent_paper",
+                    "digest_date": digest_date,
+                    "digest_file": f"gmail:sent:{digest_date or 'unknown'}",
+                }
+            )
+
+        for raw_url, raw_news_title in news_re.findall(block):
+            clean_url = html.unescape(raw_url).strip()
+            news_title = html.unescape(re.sub(r"<[^>]+>", "", raw_news_title)).strip()
+            if not news_title or not clean_url:
+                continue
+            arxiv_id = normalize_arxiv_id(clean_url) if "arxiv.org" in clean_url.lower() else ""
+            dm = doi_url_re.search(clean_url)
+            doi = normalize_doi(dm.group(1)) if dm else ""
+            cid = make_canonical_id(news_title, doi=doi, arxiv_id=arxiv_id, fallback_prefix="news")
+            items.append(
+                {
+                    "id": cid,
+                    "title": news_title,
+                    "doi": doi,
+                    "arxiv_id": arxiv_id,
+                    "url": clean_url,
+                    "venue": "Gmail Sent Sync",
+                    "role": "gmail_sent_news",
+                    "digest_date": digest_date,
+                    "digest_file": f"gmail:sent:{digest_date or 'unknown'}",
+                }
+            )
+
+    return items
+
+
+def _resolve_gmail_subject_marker(cfg: dict[str, Any]) -> str:
+    local_email = (cfg.get("local") or {}).get("email") or {}
+    raw_prefix = str(local_email.get("subject_prefix") or "").strip()
+    if not raw_prefix:
+        profile_id = str((cfg.get("profile") or {}).get("id") or "").strip().lower()
+        raw_prefix = "[电磁频谱精读]" if profile_id == "em-spectrum" else "[论文精读]"
+    cleaned = raw_prefix.strip("[]【】 ").strip()
+    return cleaned or "论文精读"
+
+
+def sync_seen_from_gmail(
+    cfg: dict[str, Any],
+    persist: bool = True,
+    max_messages: int = 20,
+) -> dict[str, Any]:
+    """Read-only backfill from Gmail Sent folder so dedup still holds even if git push failed."""
+    if os.environ.get("DIGEST_DISABLE_GMAIL_SYNC", "").strip() == "1":
+        return {"synced": False, "reason": "disabled_by_env", "added": 0}
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return {"synced": False, "reason": "skipped_in_pytest", "added": 0}
+    gmail_bin = shutil.which("gmail")
+    if not gmail_bin:
+        return {"synced": False, "reason": "gmail_cli_not_found", "added": 0}
+
+    marker = _resolve_gmail_subject_marker(cfg)
+    query = f'in:sent subject:"{marker}"'
+    try:
+        proc = subprocess.run(
+            [gmail_bin, "readonly", "read", query, "--max", str(max_messages)],
+            capture_output=True,
+            text=True,
+            timeout=25,
+            check=False,
+        )
+    except Exception as exc:
+        return {"synced": False, "reason": f"exec_error: {exc}", "added": 0}
+
+    if proc.returncode != 0:
+        err_msg = (proc.stderr or proc.stdout or "").strip()[:180]
+        return {"synced": False, "reason": f"gmail_exit_{proc.returncode}: {err_msg}", "added": 0}
+
+    parsed = parse_gmail_digest_messages(proc.stdout)
+    paths_cfg = cfg.get("paths", {})
+    state_path = PROJECT_ROOT / paths_cfg.get("state_file", "state/seen_papers.json")
+    state = load_seen_state(state_path)
+    seen_index = build_seen_index(state)
+
+    added = 0
+    for item in parsed:
+        cand = PaperCandidate(
+            id=item["id"],
+            title=item["title"],
+            doi=item["doi"],
+            arxiv_id=item["arxiv_id"],
+            url=item["url"],
+        )
+        if is_seen(cand, seen_index):
+            continue
+        state.setdefault("papers", []).append(item)
+        seen_index = build_seen_index(state)
+        added += 1
+
+    if persist and added > 0:
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    return {
+        "synced": True,
+        "query": query,
+        "parsed": len(parsed),
+        "added": added,
+        "total_seen": len(state.get("papers", [])),
+        "state_path": str(state_path),
+    }
+
+
 def classify_tier(paper: PaperCandidate, scoring_cfg: dict[str, Any]) -> str:
     haystack = f"{paper.title} {paper.abstract} {paper.venue}".lower()
     tier1_terms = scoring_cfg.get("tier1_target_terms", [])
@@ -398,8 +583,9 @@ def _parse_lookback_stages(
     return sorted({initial, relaxed})
 
 
-async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
+async def run_fetch(cfg: dict[str, Any], output_path: Path, sync_gmail: bool = True) -> dict[str, Any]:
     today = resolve_today(cfg)
+    gmail_sync = sync_seen_from_gmail(cfg, persist=True) if sync_gmail else {"synced": False, "reason": "skipped"}
     paths_cfg = cfg.get("paths", {})
     state_path = PROJECT_ROOT / paths_cfg.get("state_file", "state/seen_papers.json")
     seen_state = load_seen_state(state_path)
@@ -745,6 +931,7 @@ async def run_fetch(cfg: dict[str, Any], output_path: Path) -> dict[str, Any]:
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "date": today.isoformat(),
         "seen_count": len(seen_state.get("papers", [])),
+        "gmail_sync": gmail_sync,
         "core_top_venue_window_relaxed": window_relaxed,
         "core_top_venue_window_days": top_window_days,
         "core_recent_window_relaxed": recent_window_relaxed,
@@ -935,8 +1122,10 @@ def run_cleanup(cfg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def run_verify(cfg: dict[str, Any], meta_json_path: Path) -> dict[str, Any]:
+def run_verify(cfg: dict[str, Any], meta_json_path: Path, sync_gmail: bool = True) -> dict[str, Any]:
     """Pre-send gate: verify none of today's selected papers/news were previously sent or duplicated."""
+    if sync_gmail:
+        sync_seen_from_gmail(cfg, persist=True)
     paths_cfg = cfg.get("paths", {})
     state_path = PROJECT_ROOT / paths_cfg.get("state_file", "state/seen_papers.json")
     state = load_seen_state(state_path)
@@ -1060,6 +1249,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Output JSON path (defaults to <cache_dir>/candidates.json)",
     )
+    p_fetch.add_argument(
+        "--no-gmail-sync",
+        action="store_true",
+        help="Skip read-only Gmail Sent box dedup sync before fetching",
+    )
 
     p_ft = sub.add_parser("fulltext", help="Download PDF/HTML fulltext for selected paper IDs")
     p_ft.add_argument("--paper-ids", required=True, help="Comma-separated paper IDs")
@@ -1078,6 +1272,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ver = sub.add_parser("verify", help="Pre-send check: fail if any selected item was already sent")
     p_ver.add_argument("--meta-json", type=Path, required=True, help="JSON list of selected items")
+    p_ver.add_argument(
+        "--no-gmail-sync",
+        action="store_true",
+        help="Skip read-only Gmail Sent box dedup sync before verifying",
+    )
 
     p_rec = sub.add_parser(
         "record",
@@ -1086,6 +1285,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_rec.add_argument("--meta-json", type=Path, required=True, help="JSON list of selected items")
     p_rec.add_argument("--digest-file", required=True, help="Path to generated digest markdown")
     p_rec.add_argument("--keep-cache", action="store_true", help="Do not auto-delete cached PDFs")
+
+    p_sync = sub.add_parser(
+        "sync-gmail",
+        help="Backfill previously emailed papers/news from Gmail Sent folder into seen_papers.json",
+    )
+    p_sync.add_argument("--max", type=int, default=20, help="Max sent digest emails to scan (default 20)")
 
     sub.add_parser("cleanup", help="Delete cached PDFs and extracted text in cache/fulltext")
     sub.add_parser("config", help="Print resolved runtime config summary")
@@ -1101,11 +1306,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "fetch":
         output_path = args.output or (cache_dir / "candidates.json")
-        payload = asyncio.run(run_fetch(cfg, output_path))
+        payload = asyncio.run(run_fetch(cfg, output_path, sync_gmail=not args.no_gmail_sync))
         print(
             json.dumps(
                 {
                     "output": str(output_path),
+                    "gmail_sync": payload["gmail_sync"],
                     "counts": payload["counts"],
                     "core_top_venue_window_relaxed": payload["core_top_venue_window_relaxed"],
                     "core_top_venue_window_days": payload["core_top_venue_window_days"],
@@ -1128,9 +1334,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "verify":
-        res = run_verify(cfg, args.meta_json)
+        res = run_verify(cfg, args.meta_json, sync_gmail=not args.no_gmail_sync)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res["ok"] else 2
+
+    if args.command == "sync-gmail":
+        res = sync_seen_from_gmail(cfg, persist=True, max_messages=args.max)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
 
     if args.command == "record":
         res = run_record(cfg, args.meta_json, args.digest_file, auto_cleanup=not args.keep_cache)

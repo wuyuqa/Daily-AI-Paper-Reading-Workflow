@@ -14,7 +14,7 @@
    ```bash
    git pull --rebase origin main || true
    ```
-2. 运行配置检查与多源抓取（OpenAlex + Crossref + USENIX Security + arXiv + HackerNews + GitHub + HuggingFace，已自动剔除历史已发论文与新闻）：
+2. 运行配置检查与多源抓取（OpenAlex + Crossref + USENIX Security + arXiv + HackerNews + GitHub + HuggingFace；**自动只读同步 Gmail 发件箱历史并合并进 `state/seen_papers.json`**，即使前一天 `git push` 失败也绝不重复）：
    ```bash
    uv run python -m src.paper_digest config
    uv run python -m src.paper_digest fetch --output cache/candidates.json

@@ -396,6 +396,182 @@
       "role": "frontier_llm",
       "digest_date": "2026-12-13",
       "digest_file": "profiles/em-spectrum/digests/2026-12-13.md"
+    },
+    {
+      "id": "gmail:a15bitquantizationschemeanditsapplicationtodirec",
+      "title": "A 1.5-Bit Quantization Scheme and Its Application to Direction Estimation",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://ira.lib.polyu.edu.hk/handle/10397/115709",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_paper",
+      "digest_date": "2026-12-15",
+      "digest_file": "gmail:sent:2026-12-15"
+    },
+    {
+      "id": "arxiv:2607.10874",
+      "title": "Joint Extremum Compression and Detection of a Time-Delayed Signal for Distributed Sensing",
+      "doi": "",
+      "arxiv_id": "2607.10874",
+      "url": "https://arxiv.org/abs/2607.10874",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_paper",
+      "digest_date": "2026-12-15",
+      "digest_file": "gmail:sent:2026-12-15"
+    },
+    {
+      "id": "arxiv:2612.09644",
+      "title": "Constant-Modulus Phase-Quantized MUSIC for Direction-of-Arrival Estimation",
+      "doi": "",
+      "arxiv_id": "2612.09644",
+      "url": "https://arxiv.org/abs/2612.09644",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_paper",
+      "digest_date": "2026-12-15",
+      "digest_file": "gmail:sent:2026-12-15"
+    },
+    {
+      "id": "news:gps",
+      "title": "开源软件无线电利用 GPS 秒脉冲实现分布式时差测向",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://hackaday.com/2026/12/13/radio-direction-finding-with-rtl-sdr-and-gps-timing/",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-15",
+      "digest_file": "gmail:sent:2026-12-15"
+    },
+    {
+      "id": "news:",
+      "title": "千架规模“蜂群对抗蜂群”反无人机演练视频公开",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://dronexl.co/2026/12/14/china-cec-1010-drone-swarm-vs-swarm-counter-drone-drill-zhuhai/",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-15",
+      "digest_file": "gmail:sent:2026-12-15"
+    },
+    {
+      "id": "news:defensornordanai",
+      "title": "瑞典防务厂商 Defensor 与 Nordan AI 签署五年协议",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://nordicdefencesector.com/en/article/defensor-signs-five-year-agreement-with-nordan-ai",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-15",
+      "digest_file": "gmail:sent:2026-12-15"
+    },
+    {
+      "id": "news:deepseekv41flash1214",
+      "title": "DeepSeek V4.1 Flash 1214 发布，强化并行工具调用与桌面操控",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://ai-game.dev/blog/deepseek-v4-1-flash-1214",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-15",
+      "digest_file": "gmail:sent:2026-12-15"
+    },
+    {
+      "id": "news:openaiskydive",
+      "title": "OpenAI 发布实时电脑操作智能体 Skydive",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://openai.com/index/meet-skydive/",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-15",
+      "digest_file": "gmail:sent:2026-12-15"
+    },
+    {
+      "id": "news:probtraj",
+      "title": "ProbTraj 提出面向真实时间锚点的概率预测基准与后训练方法",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://huggingface.co/papers/2612.12443",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-15",
+      "digest_file": "gmail:sent:2026-12-15"
+    },
+    {
+      "id": "arxiv:2610.40010",
+      "title": "Measuring the Value of Communication in Multi-Agent Tracking Under Finite-Rate Belief Sharing",
+      "doi": "",
+      "arxiv_id": "2610.40010",
+      "url": "https://arxiv.org/abs/2610.40010",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_paper",
+      "digest_date": "2026-12-14",
+      "digest_file": "gmail:sent:2026-12-14"
+    },
+    {
+      "id": "news:l3harrisreconnex",
+      "title": "L3Harris ReconneX 电子支援系统完成海事无源射频跟踪与多节点融合定位演示",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://defence-industry.eu/l3harris-says-reconnex-electronic-support-system-demonstrated-passive-maritime-tracking/",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-14",
+      "digest_file": "gmail:sent:2026-12-14"
+    },
+    {
+      "id": "news:20",
+      "title": "美陆军启动单兵与小型载具电子战背包滚动实测，超 20 家厂商同台比拼",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://breakingdefense.com/2026/12/over-20-companies-demoed-ew-manpacks-for-army-in-start-of-rolling-evaluations-official/",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-14",
+      "digest_file": "gmail:sent:2026-12-14"
+    },
+    {
+      "id": "news:furyvengeance",
+      "title": "美空军协同作战无人机 Fury 与 Vengeance 完成有人机空中指挥实弹协同演练",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://defence-industry.eu/u-s-air-force-says-fury-and-vengeance-drones-carried-out-live-fire-and-teamed-with-fighters-at-emerald-flag/",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-14",
+      "digest_file": "gmail:sent:2026-12-14"
+    },
+    {
+      "id": "news:cloudflareclef2",
+      "title": "Cloudflare 开源多模态决策模型 Clef 2：专为智能体做高速结构化判断",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://developers.cloudflare.com/changelog/post/2026-12-11-clef-2-workers-ai/",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-14",
+      "digest_file": "gmail:sent:2026-12-14"
+    },
+    {
+      "id": "news:fmpochi32b",
+      "title": "全链路开源推理模型 FM-Pochi-32B 首夺国际数学奥林匹克铜牌等效成绩",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://emergent.sh/news/fm-pochi-32b-first-fully-open-model-earn-imo",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-14",
+      "digest_file": "gmail:sent:2026-12-14"
+    },
+    {
+      "id": "news:grafanalabso11y1flashgavel1",
+      "title": "Grafana Labs 开源系统观测大模型 O11y-1 Flash 与智能体裁判 Gavel-1",
+      "doi": "",
+      "arxiv_id": "",
+      "url": "https://grafana.com/blog/introducing-grafana-o11y-1-flash/",
+      "venue": "Gmail Sent Sync",
+      "role": "gmail_sent_news",
+      "digest_date": "2026-12-14",
+      "digest_file": "gmail:sent:2026-12-14"
     }
   ]
 }
